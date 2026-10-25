@@ -23,6 +23,10 @@ e2e_wait_text "Audio Preamp" 30
 e2e_wait_text "Off" 30
 e2e_screenshot 01-home
 
+# System-bar overlap regression guard (v1 bug: toggle under the status bar).
+e2e_assert_below_status_bar "preamp toggle"
+e2e_assert_below_status_bar "preamp gain"
+
 # Tap the slider's center -> snaps to the midpoint step (-4.5 dB).
 center="$(e2e_node_center "preamp gain")"
 adb_e shell input tap $center
@@ -30,8 +34,11 @@ sleep 1
 e2e_wait_text "-4.5 dB" 10
 e2e_screenshot 02-slider-mid
 
-# Enable with no Shizuku installed: the status card must say so.
+# Enable with no Shizuku installed: the status card must say so — and the
+# tap must actually flip the switch (checked=true), not be eaten by system UI.
 e2e_tap_text "preamp toggle"
+[ "$(e2e_node_attr "preamp toggle" checked)" = "true" ] || {
+    echo "e2e: FAIL — toggle tap did not flip the switch" >&2; exit 1; }
 e2e_wait_text "not running" 15
 e2e_screenshot 03-enabled-no-shizuku
 
