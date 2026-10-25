@@ -110,6 +110,22 @@ class PreampScreenTest {
     }
 
     @Test
+    fun showsWatchdogInStatusWhenArmed() {
+        setContent(
+            state = PreampController.State(
+                shizukuRunning = false, permission = false,
+                engine = "local/DynamicsProcessing",
+                effect = "active -0.5 dB (DynamicsProcessing, in-app)",
+                watchdog = true,
+            ),
+            enabled = true,
+            gainDb = -0.5f,
+        )
+        rule.onNodeWithText("active -0.5 dB (DynamicsProcessing, in-app) · watchdog")
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun resetInvokesCallback() {
         var resets = 0
         setContent(

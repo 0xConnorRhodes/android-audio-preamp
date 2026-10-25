@@ -69,12 +69,16 @@ fun PreampScreen(
             }
 
             Text(
-                statusLine(state, enabled),
+                statusLine(state, enabled, gainDb),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            if (state.shizukuRunning && !state.permission && state.engine.isEmpty()) {
+            // Grant button when Shizuku is needed: no engine yet (fallback
+            // host required) OR attenuating (death watchdog required).
+            if (state.shizukuRunning && !state.permission &&
+                (state.engine.isEmpty() || gainDb < 0f)
+            ) {
                 OutlinedButton(onClick = onRequestPermission) {
                     Text("Grant Shizuku access")
                 }
@@ -133,9 +137,13 @@ fun PreampScreen(
     }
 }
 
-internal fun statusLine(state: PreampController.State, enabled: Boolean): String = when {
+internal fun statusLine(state: PreampController.State, enabled: Boolean, gainDb: Float): String = when {
     !enabled -> "Off"
-    state.engine.isNotEmpty() -> state.effect.ifEmpty { "Active" }
+    state.engine.isNotEmpty() -> state.effect.ifEmpty { "Active" } + when {
+        state.watchdog -> " · watchdog"
+        gainDb < 0f && state.shizukuRunning && !state.permission -> " · watchdog needs permission"
+        else -> ""
+    }
     state.effect.startsWith("error") -> state.effect
     !state.shizukuRunning -> "No engine in-app; Shizuku is not running"
     !state.permission -> "No engine in-app; waiting for Shizuku permission…"

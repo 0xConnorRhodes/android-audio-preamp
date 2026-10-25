@@ -1,17 +1,43 @@
 package com.connor.audiopreamp
 
+import android.media.audiofx.LoudnessEnhancer
+import android.os.IBinder
+import android.util.Log
+
 /**
- * Runs inside a Shizuku-spawned process (shell or root uid). Fallback host:
- * used only when the effect can't be inserted from the app's own process.
+ * Runs inside a Shizuku-spawned process (shell uid). Two jobs:
  *
- * Keep this class simple: Shizuku instantiates it directly and calls it over
- * binder — no framework types in fields beyond the engine.
+ *  1. Fallback EFFECT host (only when the app's own process can't insert a
+ *     session-0 effect) — same engine chain as in-app.
+ *  2. WATCHDOG — the app hands us a binder token via [watch]; if the app
+ *     process dies for ANY reason (crash, OOM kill, force stop) while
+ *     attenuating, we pause the active media session from this process,
+ *     which force-stop of the app cannot touch. The pause runs detached
+ *     (a backgrounded shell child) because Shizuku stops this process
+ *     moments after the client binder dies.
  */
 class PreampUserService : IPreampService.Stub() {
 
     private var engine: PreampEngine? = null
     private var lastError: String? = null
     private var gainMb: Int = 0
+    private var watched: IBinder? = null
+
+    private val deathRecipient = IBinder.DeathRecipient {
+        val g = gainMb
+        if (g < 0) {
+            Log.w("PreampWatchdog", "app died at ${g / 10f} dB — pausing media")
+            // Detached: survives Shizuku tearing this process down.
+            runCatching {
+                Runtime.getRuntime().exec(
+                    arrayOf(
+                        "sh", "-c",
+                        "(sleep 0.3; input keyevent 127; media session dispatch pause) >/dev/null 2>&1 &",
+                    )
+                )
+            }
+        }
+    }
 
     override fun setGain(gainMb: Int) {
         this.gainMb = gainMb
@@ -26,18 +52,43 @@ class PreampUserService : IPreampService.Stub() {
         }
     }
 
+    override fun watch(gainMb: Int, b: IBinder) {
+        this.gainMb = gainMb
+        val old = watched
+        if (old != null && old != b) runCatching { old.unlinkToDeath(deathRecipient, 0) }
+        runCatching { b.linkToDeath(deathRecipient, 0) }
+        watched = b
+    }
+
+    /** Pause the active media session from this (shell) uid — app-uid
+     * dispatchMediaKeyEvent is a silent no-op on modern Android. */
+    override fun pause() {
+        Log.w("PreampWatchdog", "pause requested by app")
+        runCatching {
+            Runtime.getRuntime().exec(
+                arrayOf(
+                    "sh", "-c",
+                    "(input keyevent 127; cmd media_session dispatch pause) >/dev/null 2>&1 &",
+                )
+            )
+        }
+    }
+
     override fun clear() {
         runCatching { engine?.release() }
         engine = null
         lastError = null
+        watched?.let { runCatching { it.unlinkToDeath(deathRecipient, 0) } }
+        watched = null
     }
 
     override fun status(): String {
         val e = engine
+        val watch = if (watched != null) " +watchdog" else ""
         return when {
-            lastError != null -> "error: $lastError"
-            e != null -> "active ${gainMb / 10f} dB (${e.describe}, uid ${android.os.Process.myUid()}, Shizuku)"
-            else -> "idle"
+            lastError != null -> "error: $lastError$watch"
+            e != null -> "active ${gainMb / 10f} dB (${e.describe}, uid ${android.os.Process.myUid()}, Shizuku)$watch"
+            else -> "watchdog${if (gainMb < 0) "" else " (gain >= 0)"}"
         }
     }
 }

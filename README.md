@@ -32,9 +32,16 @@ Pieces:
 
 ## Notes / limits
 
-- On most ROMs no Shizuku is needed at all (in-app attach); the Shizuku
-  fallback exists for ROMs that block it.
+**Ear-safety (gain < 0):** if the app dies for any reason, media is PAUSED
+instead of jumping to full volume — deliberate disable pauses first, the
+crash handler pauses, and a Shizuku shell-uid watchdog (binder
+linkToDeath → detached `input keyevent 127`) covers SIGKILL / force-stop.
+Keep Shizuku running and granted while attenuating; the status card shows
+"· watchdog" when armed.
+
+- On most ROMs no Shizuku is needed for the effect itself (in-app attach);
+  the watchdog needs it while attenuating.
 - The effect lives at the output mix, so it also affects non-"media" streams
   that share the main output (ringtones, UI sounds) — the mixer path, not
   per-stream volume.
-- Range: -24 dB .. +15 dB. 0 dB = bypass (effect still attached).
+- Range: -50 dB .. +15 dB. 0 dB = bypass (effect still attached).

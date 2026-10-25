@@ -32,11 +32,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         PreampController.init(this)
 
-        // e2e/debug entry: force the Shizuku fallback host even when the
-        // in-app engine would attach (the FGS itself is not exported).
-        if (intent?.getBooleanExtra(PreampForegroundService.EXTRA_FORCE_SHIZUKU, false) == true) {
-            PreampForegroundService.start(this, forceShizuku = true)
-        }
+        // e2e/debug entries: see maybeHandleIntent (force the Shizuku
+        // fallback host; exercise the in-app pause path).
+        maybeHandleIntent(intent)
 
         setContent {
             MaterialTheme {
@@ -106,11 +104,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        if (intent.getBooleanExtra(PreampForegroundService.EXTRA_FORCE_SHIZUKU, false) == true) {
+    private fun maybeHandleIntent(intent: Intent?) {
+        // e2e/debug entry: force the Shizuku fallback host even when the
+        // in-app engine would attach (the FGS itself is not exported).
+        if (intent?.getBooleanExtra(PreampForegroundService.EXTRA_FORCE_SHIZUKU, false) == true) {
             PreampForegroundService.start(this, forceShizuku = true)
         }
+        // e2e: exercise the in-app pause path (whichever host can pause).
+        if (intent?.getBooleanExtra("safety_test_pause", false) == true) {
+            PreampController.pauseMediaNow(this, "test")
+        }
+        // e2e: die UNGRACEFULLY (SIGKILL self — no handlers, no onDestroy).
+        if (intent?.getBooleanExtra("safety_test_kill", false) == true) {
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        maybeHandleIntent(intent)
     }
 
     override fun onStart() {

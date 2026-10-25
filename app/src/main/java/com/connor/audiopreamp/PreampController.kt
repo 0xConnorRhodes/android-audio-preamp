@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Binder
 import android.os.IBinder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,8 @@ object PreampController {
         val engine: String = "",
         /** Last status line ("active 3.5 dB (…)" / "error: …"). */
         val effect: String = "",
+        /** True while the Shizuku-side death watchdog is armed. */
+        val watchdog: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State())
@@ -53,6 +56,9 @@ object PreampController {
     @Volatile private var wantedGainMb: Int? = null
     @Volatile private var forceShizuku = false
 
+    /** Token handed to the Shizuku watchdog; its death == our process death. */
+    private val heartbeat = Binder()
+
     private var localEngine: PreampEngine? = null
     private var localFailed = false
     private var localError: String = ""
@@ -66,12 +72,12 @@ object PreampController {
                 ComponentName(context, PreampUserService::class.java),
             )
                 .processNameSuffix("preamp")
-                .version(2)
+                .version(4)
         }
         Shizuku.addBinderReceivedListenerSticky { scope.launch { refresh() } }
         Shizuku.addBinderDeadListener {
             bound = null
-            _state.update { it.copy(engine = "", effect = "") }
+            _state.update { it.copy(engine = "", effect = "", watchdog = false) }
         }
     }
 
@@ -82,14 +88,19 @@ object PreampController {
         Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     }.getOrDefault(false)
 
-    /** Re-check Shizuku availability; heal a lost engine if active. */
+    /** Re-check Shizuku availability; heal a lost engine / unarmed watchdog. */
     suspend fun refresh() {
         val running = shizukuRunning()
         _state.update {
             it.copy(shizukuRunning = running, permission = running && permissionGranted())
         }
         val gain = wantedGainMb ?: return
-        if (localEngine != null || bound != null) return
+        if (localEngine != null || bound != null) {
+            // Engine alive — but the death watchdog may still be unarmed
+            // (e.g. permission just granted, Shizuku just came up).
+            if (gain < 0 && bound == null && permissionGranted()) armWatchdog(gain)
+            return
+        }
         apply(gain)
     }
 
@@ -107,6 +118,21 @@ object PreampController {
         }
     }
 
+    /** True while attenuating — releasing the effect now would spike volume. */
+    fun safetyActive(): Boolean = (wantedGainMb ?: 0) < 0
+
+    /** Pause media via whichever host can (shell uid works; app-uid
+     *  dispatchMediaKeyEvent is a silent no-op on modern Android).
+     *  Synchronous — safe from crash handlers. */
+    fun pauseMediaNow(context: Context, why: String) {
+        val svc = bound
+        if (svc != null && runCatching { svc.pause(); true }.getOrDefault(false)) {
+            android.util.Log.w("PreampSafety", "pausing media via Shizuku ($why)")
+            return
+        }
+        MediaPause.pause(context, why)
+    }
+
     /** FGS stopped / user disabled: release the effect everywhere. */
     fun deactivate() {
         wantedGainMb = null
@@ -116,7 +142,7 @@ object PreampController {
             localFailed = false // allow the in-app host to try again next time
             bound?.let { runCatching { it.clear() } }
             unbind()
-            _state.update { it.copy(engine = "", effect = "") }
+            _state.update { it.copy(engine = "", effect = "", watchdog = false) }
         }
     }
 
@@ -135,6 +161,7 @@ object PreampController {
                         effect = "active $gainDb dB (${existing.describe}, in-app)",
                     )
                 }
+                armWatchdog(gainMb)
                 return
             }
             if (!localFailed) {
@@ -148,6 +175,7 @@ object PreampController {
                             effect = "active $gainDb dB (${e.describe}, in-app)",
                         )
                     }
+                    armWatchdog(gainMb)
                     return
                 } catch (ex: Exception) {
                     localFailed = true
@@ -172,6 +200,24 @@ object PreampController {
         _state.update {
             it.copy(engine = if (status.startsWith("active")) "shizuku" else "", effect = shown)
         }
+
+        // Death watchdog: whenever we're attenuating and Shizuku is
+        // available, make sure the user service holds our heartbeat — even
+        // when the effect itself is hosted in-app.
+        armWatchdog(gainMb)
+    }
+
+    private suspend fun armWatchdog(gainMb: Int) {
+        if (bound == null && !(gainMb < 0 && permissionGranted())) {
+            if (_state.value.watchdog) _state.update { it.copy(watchdog = false) }
+            return
+        }
+        val svc = bound ?: connect() ?: run {
+            _state.update { it.copy(watchdog = false) }
+            return
+        }
+        val ok = runCatching { svc.watch(gainMb, heartbeat); true }.getOrDefault(false)
+        _state.update { it.copy(watchdog = ok) }
     }
 
     /** Suspends until the UserService is bound; null if Shizuku is unusable. */
@@ -210,7 +256,7 @@ object PreampController {
                     bound = null
                     connecting = false
                 }
-                _state.update { it.copy(engine = "", effect = "") }
+                _state.update { it.copy(engine = "", effect = "", watchdog = false) }
                 flush(null)
             }
         }

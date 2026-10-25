@@ -29,6 +29,11 @@ class PreampForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         return when (intent?.action) {
             ACTION_STOP -> {
+                // Safety: pause media BEFORE the effect goes away — the user
+                // was listening at attenuated volume.
+                if (PreampPrefs(this).gainDb < 0f) {
+                    PreampController.pauseMediaNow(this, "disabled")
+                }
                 PreampPrefs(this).enabled = false
                 PreampController.deactivate()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -50,8 +55,13 @@ class PreampForegroundService : Service() {
     }
 
     override fun onDestroy() {
-        // System kill or disable: release the effect. START_STICKY (system
-        // kill) brings us back and re-applies the persisted gain.
+        // System-initiated stop while still enabled (the user-stop path
+        // above clears `enabled` first, so no double pause).
+        val prefs = PreampPrefs(this)
+        if (prefs.enabled && prefs.gainDb < 0f) {
+            PreampController.pauseMediaNow(this, "service destroyed")
+        }
+        // START_STICKY (system kill) brings us back to re-apply the gain.
         PreampController.deactivate()
         super.onDestroy()
     }
