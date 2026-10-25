@@ -72,7 +72,7 @@ object PreampController {
                 ComponentName(context, PreampUserService::class.java),
             )
                 .processNameSuffix("preamp")
-                .version(4)
+                .version(5)
         }
         Shizuku.addBinderReceivedListenerSticky { scope.launch { refresh() } }
         Shizuku.addBinderDeadListener {

@@ -27,12 +27,15 @@ class PreampUserService : IPreampService.Stub() {
         val g = gainMb
         if (g < 0) {
             Log.w("PreampWatchdog", "app died at ${g / 10f} dB — pausing media")
-            // Detached: survives Shizuku tearing this process down.
+            // Detached: survives Shizuku tearing this process down. cmd is
+            // native (fast); input is a slow app_process backup — parallel,
+            // so neither blocks the other. No sleep: every ms here is
+            // full-volume audio.
             runCatching {
                 Runtime.getRuntime().exec(
                     arrayOf(
                         "sh", "-c",
-                        "(sleep 0.3; input keyevent 127; media session dispatch pause) >/dev/null 2>&1 &",
+                        "(cmd media_session dispatch pause & input keyevent 127 &) >/dev/null 2>&1 &",
                     )
                 )
             }
@@ -68,7 +71,7 @@ class PreampUserService : IPreampService.Stub() {
             Runtime.getRuntime().exec(
                 arrayOf(
                     "sh", "-c",
-                    "(input keyevent 127; cmd media_session dispatch pause) >/dev/null 2>&1 &",
+                    "(cmd media_session dispatch pause & input keyevent 127 &) >/dev/null 2>&1 &",
                 )
             )
         }

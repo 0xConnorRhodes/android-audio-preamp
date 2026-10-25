@@ -78,12 +78,18 @@ adb_e shell input keyevent 126
 e2e_wait_text "session-state: playing" 20
 
 # --- 6. Path B: SIGKILL the main process (in-app kill intent); the
-# shell-uid watchdog must pause the session.
+# shell-uid watchdog must pause the session. Timing is reported: death ->
+# pause is the loud-gap window.
 adb_e logcat -c
+T0=$(date +%s%3N)
 adb_e shell am start -n "$PKG/.MainActivity" --ez safety_test_kill true >/dev/null
 sleep 4
+# The kill races AMS's pending activity start — explicitly bring the
+# surviving test session back to front to read its state.
 adb_e shell am start -n "$PKG/.TestSessionActivity" >/dev/null
 e2e_wait_text "session-state: paused" 20
+T1=$(date +%s%3N)
+diag "kill -> paused text: $((T1 - T0))ms"
 adb_e shell logcat -d > "$E2E_OUT/logcat.txt" 2>&1
 grep -q "PreampWatchdog" "$E2E_OUT/logcat.txt" && diag "watchdog fired (logcat)" || \
     echo "[04] WARN: pause observed but no PreampWatchdog logline"
