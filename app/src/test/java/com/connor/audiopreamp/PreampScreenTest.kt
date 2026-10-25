@@ -18,7 +18,12 @@ class PreampScreenTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private fun setContent(state: PreampController.State, enabled: Boolean, gainDb: Float, onReset: () -> Unit = {}) {
+    private fun setContent(
+        state: PreampController.State,
+        enabled: Boolean,
+        gainDb: Float,
+        onReset: () -> Unit = {},
+    ) {
         rule.setContent {
             PreampScreen(
                 state = state,
@@ -36,15 +41,16 @@ class PreampScreenTest {
     fun showsActiveStateAndGain() {
         setContent(
             state = PreampController.State(
-                shizukuRunning = true, permission = true, bound = true,
-                effect = "active 3.5 dB",
+                shizukuRunning = false, permission = false,
+                engine = "local/DynamicsProcessing",
+                effect = "active 3.5 dB (DynamicsProcessing, in-app)",
             ),
             enabled = true,
             gainDb = 3.5f,
         )
         rule.onNodeWithText("Audio Preamp").assertIsDisplayed()
         rule.onNodeWithText("+3.5 dB").assertIsDisplayed()
-        rule.onNodeWithText("active 3.5 dB").assertIsDisplayed()
+        rule.onNodeWithText("active 3.5 dB (DynamicsProcessing, in-app)").assertIsDisplayed()
     }
 
     @Test
@@ -59,26 +65,28 @@ class PreampScreenTest {
     }
 
     @Test
-    fun showsShizukuNotRunning() {
+    fun showsShizukuMissingWhenNoEngine() {
         setContent(
             state = PreampController.State(shizukuRunning = false),
             enabled = true,
             gainDb = 0f,
         )
-        rule.onNodeWithText("Shizuku is not running — start Shizuku").assertIsDisplayed()
+        rule.onNodeWithText("No engine in-app; Shizuku is not running").assertIsDisplayed()
     }
 
     @Test
     fun surfacesEffectErrorsFromUserService() {
         setContent(
             state = PreampController.State(
-                shizukuRunning = true, permission = true, bound = true,
-                effect = "error: Cannot create effect",
+                shizukuRunning = true, permission = true,
+                engine = "",
+                effect = "error: Cannot initialize effect engine (uid 2000, Shizuku)",
             ),
             enabled = true,
             gainDb = 0f,
         )
-        rule.onNodeWithText("error: Cannot create effect").assertIsDisplayed()
+        rule.onNodeWithText("error: Cannot initialize effect engine (uid 2000, Shizuku)")
+            .assertIsDisplayed()
     }
 
     @Test

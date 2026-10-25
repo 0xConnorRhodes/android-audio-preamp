@@ -69,7 +69,7 @@ fun PreampScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            if (state.shizukuRunning && !state.permission) {
+            if (state.shizukuRunning && !state.permission && state.engine.isEmpty()) {
                 OutlinedButton(onClick = onRequestPermission) {
                     Text("Grant Shizuku access")
                 }
@@ -110,9 +110,9 @@ fun PreampScreen(
 
 internal fun statusLine(state: PreampController.State, enabled: Boolean): String = when {
     !enabled -> "Off"
-    !state.shizukuRunning -> "Shizuku is not running — start Shizuku"
-    !state.permission -> "Waiting for Shizuku permission…"
-    !state.bound -> "Connecting…"
-    state.effect.isNotEmpty() -> state.effect
-    else -> "Active"
+    state.engine.isNotEmpty() -> state.effect.ifEmpty { "Active" }
+    state.effect.startsWith("error") -> state.effect
+    !state.shizukuRunning -> "No engine in-app; Shizuku is not running"
+    !state.permission -> "No engine in-app; waiting for Shizuku permission…"
+    else -> "Connecting…"
 }

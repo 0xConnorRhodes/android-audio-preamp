@@ -34,13 +34,14 @@ sleep 1
 e2e_wait_text "-4.5 dB" 10
 e2e_screenshot 02-slider-mid
 
-# Enable with no Shizuku installed: the status card must say so — and the
-# tap must actually flip the switch (checked=true), not be eaten by system UI.
+# Enable: with v3 the effect attaches in-app (no Shizuku needed) — the tap
+# must flip the switch AND the engine must come up.
 e2e_tap_text "preamp toggle"
 [ "$(e2e_node_attr "preamp toggle" checked)" = "true" ] || {
     echo "e2e: FAIL — toggle tap did not flip the switch" >&2; exit 1; }
-e2e_wait_text "not running" 15
-e2e_screenshot 03-enabled-no-shizuku
+e2e_wait_text "active" 20
+e2e_wait_text "in-app" 10
+e2e_screenshot 03-enabled-inapp
 
 # Disable again.
 e2e_tap_text "preamp toggle"

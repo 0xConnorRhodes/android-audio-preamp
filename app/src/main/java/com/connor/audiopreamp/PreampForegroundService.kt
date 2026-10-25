@@ -27,20 +27,26 @@ class PreampForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            PreampPrefs(this).enabled = false
-            PreampController.deactivate()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return START_NOT_STICKY
+        return when (intent?.action) {
+            ACTION_STOP -> {
+                PreampPrefs(this).enabled = false
+                PreampController.deactivate()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                START_NOT_STICKY
+            }
+            else -> {
+                val prefs = PreampPrefs(this)
+                prefs.enabled = true
+                val gainDb = PreampMath.clampDb(prefs.gainDb)
+                goForeground(gainDb)
+                PreampController.activate(
+                    PreampMath.toMillibels(gainDb),
+                    intent?.getBooleanExtra(EXTRA_FORCE_SHIZUKU, false) == true,
+                )
+                START_STICKY
+            }
         }
-
-        val prefs = PreampPrefs(this)
-        prefs.enabled = true
-        val gainDb = PreampMath.clampDb(prefs.gainDb)
-        goForeground(gainDb)
-        PreampController.activate(PreampMath.toMillibels(gainDb))
-        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -66,10 +72,12 @@ class PreampForegroundService : Service() {
         private const val CHANNEL_ID = "preamp"
         private const val NOTIF_ID = 1
         const val ACTION_STOP = "com.connor.audiopreamp.STOP"
+        const val EXTRA_FORCE_SHIZUKU = "force_shizuku"
 
-        fun start(context: Context) {
+        fun start(context: Context, forceShizuku: Boolean = false) {
             context.startForegroundService(
                 Intent(context, PreampForegroundService::class.java)
+                    .putExtra(EXTRA_FORCE_SHIZUKU, forceShizuku)
             )
         }
 

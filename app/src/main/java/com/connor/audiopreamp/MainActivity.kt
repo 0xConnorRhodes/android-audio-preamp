@@ -1,6 +1,7 @@
 package com.connor.audiopreamp
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -30,6 +31,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PreampController.init(this)
+
+        // e2e/debug entry: force the Shizuku fallback host even when the
+        // in-app engine would attach (the FGS itself is not exported).
+        if (intent?.getBooleanExtra(PreampForegroundService.EXTRA_FORCE_SHIZUKU, false) == true) {
+            PreampForegroundService.start(this, forceShizuku = true)
+        }
 
         setContent {
             MaterialTheme {
@@ -96,6 +103,13 @@ class MainActivity : ComponentActivity() {
                     },
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(PreampForegroundService.EXTRA_FORCE_SHIZUKU, false) == true) {
+            PreampForegroundService.start(this, forceShizuku = true)
         }
     }
 

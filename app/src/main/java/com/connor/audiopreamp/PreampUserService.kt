@@ -1,54 +1,43 @@
 package com.connor.audiopreamp
 
-import android.media.audiofx.LoudnessEnhancer
-
 /**
- * Runs inside a Shizuku-spawned process (shell or root uid). Only privileged
- * uids may attach an effect to the global output mix (audio session 0), so
- * the LoudnessEnhancer created here adjusts ALL media audio mixed by the
- * output thread — every app, not just this one. Same trick as the volume
- * slider inside the audiobook player, but global.
+ * Runs inside a Shizuku-spawned process (shell or root uid). Fallback host:
+ * used only when the effect can't be inserted from the app's own process.
  *
  * Keep this class simple: Shizuku instantiates it directly and calls it over
- * binder — no framework types in fields, no Android UI imports.
+ * binder — no framework types in fields beyond the engine.
  */
 class PreampUserService : IPreampService.Stub() {
 
-    private var enhancer: LoudnessEnhancer? = null
+    private var engine: PreampEngine? = null
     private var lastError: String? = null
     private var gainMb: Int = 0
 
     override fun setGain(gainMb: Int) {
         this.gainMb = gainMb
         try {
-            if (enhancer == null) {
-                // ctor arg is the audio session: 0 = global output mix
-                enhancer = LoudnessEnhancer(0).also { it.enabled = true }
-            }
-            enhancer!!.setTargetGain(gainMb)
+            if (engine == null) engine = PreampEngine.create()
+            engine!!.setGain(gainMb / 10f)
             lastError = null
         } catch (e: Exception) {
             lastError = e.message ?: e.javaClass.simpleName
-            releaseQuietly()
+            runCatching { engine?.release() }
+            engine = null
         }
     }
 
     override fun clear() {
-        releaseQuietly()
+        runCatching { engine?.release() }
+        engine = null
         lastError = null
     }
 
     override fun status(): String {
-        val e = enhancer
+        val e = engine
         return when {
             lastError != null -> "error: $lastError"
-            e != null -> "active ${gainMb / 10f} dB"
+            e != null -> "active ${gainMb / 10f} dB (${e.describe}, uid ${android.os.Process.myUid()}, Shizuku)"
             else -> "idle"
         }
-    }
-
-    private fun releaseQuietly() {
-        runCatching { enhancer?.release() }
-        enhancer = null
     }
 }
