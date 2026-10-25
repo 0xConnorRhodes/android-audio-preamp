@@ -1,0 +1,113 @@
+package com.connor.audiopreamp
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+
+/**
+ * Pure UI: state in, callbacks out, so it renders under Robolectric.
+ * Stable content descriptions ("preamp toggle", "preamp gain") drive the
+ * e2e scenario taps.
+ */
+@Composable
+fun PreampScreen(
+    state: PreampController.State,
+    enabled: Boolean,
+    gainDb: Float,
+    onGainChange: (Float) -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+    onReset: () -> Unit,
+    onRequestPermission: () -> Unit,
+) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Audio Preamp", style = MaterialTheme.typography.headlineMedium)
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onEnabledChange,
+                    modifier = Modifier.semantics { contentDescription = "preamp toggle" },
+                )
+            }
+
+            Text(
+                statusLine(state, enabled),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (state.shizukuRunning && !state.permission) {
+                OutlinedButton(onClick = onRequestPermission) {
+                    Text("Grant Shizuku access")
+                }
+            }
+
+            Text(
+                PreampMath.formatDb(gainDb),
+                style = MaterialTheme.typography.displayLarge,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+
+            Slider(
+                value = gainDb,
+                onValueChange = onGainChange,
+                valueRange = PreampMath.MIN_DB..PreampMath.MAX_DB,
+                steps = PreampMath.steps(),
+                modifier = Modifier.semantics { contentDescription = "preamp gain" },
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("-24 dB")
+                Text("+15 dB")
+            }
+
+            OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
+                Text("Reset to 0 dB")
+            }
+
+            Text(
+                "Boosts or cuts all media audio system-wide — like the volume " +
+                    "slider in the audiobook player, but for every app. " +
+                    "Needs Shizuku running.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+internal fun statusLine(state: PreampController.State, enabled: Boolean): String = when {
+    !enabled -> "Off"
+    !state.shizukuRunning -> "Shizuku is not running — start Shizuku"
+    !state.permission -> "Waiting for Shizuku permission…"
+    !state.bound -> "Connecting…"
+    state.effect.isNotEmpty() -> state.effect
+    else -> "Active"
+}
