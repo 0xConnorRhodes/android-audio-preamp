@@ -2,6 +2,7 @@ package com.connor.audiopreamp
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,13 +24,14 @@ class PreampScreenTest {
         enabled: Boolean,
         gainDb: Float,
         onReset: () -> Unit = {},
+        onGainChange: (Float) -> Unit = {},
     ) {
         rule.setContent {
             PreampScreen(
                 state = state,
                 enabled = enabled,
                 gainDb = gainDb,
-                onGainChange = {},
+                onGainChange = onGainChange,
                 onEnabledChange = {},
                 onReset = onReset,
                 onRequestPermission = {},
@@ -87,6 +89,24 @@ class PreampScreenTest {
         )
         rule.onNodeWithText("error: Cannot initialize effect engine (uid 2000, Shizuku)")
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun minusPlusButtonsStepHalfDb() {
+        var got = 0f
+        setContent(PreampController.State(), enabled = false, gainDb = 0f, onGainChange = { got = it })
+        rule.onNodeWithContentDescription("preamp minus").performClick()
+        org.junit.Assert.assertEquals(-0.5f, got)
+        rule.onNodeWithContentDescription("preamp plus").performClick()
+        org.junit.Assert.assertEquals(0.5f, got)
+    }
+
+    @Test
+    fun minusClampsAtRangeFloor() {
+        var got = 0f
+        setContent(PreampController.State(), enabled = false, gainDb = PreampMath.MIN_DB, onGainChange = { got = it })
+        rule.onNodeWithContentDescription("preamp minus").performClick()
+        org.junit.Assert.assertEquals(PreampMath.MIN_DB, got)
     }
 
     @Test

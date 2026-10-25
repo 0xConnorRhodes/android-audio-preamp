@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -82,13 +87,33 @@ fun PreampScreen(
                 textAlign = TextAlign.Center,
             )
 
-            Slider(
-                value = gainDb,
-                onValueChange = onGainChange,
-                valueRange = PreampMath.MIN_DB..PreampMath.MAX_DB,
-                steps = PreampMath.steps(),
-                modifier = Modifier.semantics { contentDescription = "preamp gain" },
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalIconButton(
+                    onClick = { onGainChange(PreampMath.clampDb(gainDb - PreampMath.STEP_DB)) },
+                    modifier = Modifier.semantics { contentDescription = "preamp minus" },
+                ) {
+                    Icon(Icons.Default.Remove, contentDescription = null)
+                }
+                Slider(
+                    value = gainDb,
+                    onValueChange = onGainChange,
+                    valueRange = PreampMath.MIN_DB..PreampMath.MAX_DB,
+                    steps = PreampMath.steps(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "preamp gain" },
+                )
+                FilledTonalIconButton(
+                    onClick = { onGainChange(PreampMath.clampDb(gainDb + PreampMath.STEP_DB)) },
+                    modifier = Modifier.semantics { contentDescription = "preamp plus" },
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("-50 dB")
                 Text("+15 dB")
