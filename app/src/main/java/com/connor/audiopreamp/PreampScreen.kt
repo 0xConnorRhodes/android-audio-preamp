@@ -90,7 +90,7 @@ fun PreampScreen(
                 modifier = Modifier.semantics { contentDescription = "preamp gain" },
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("-24 dB")
+                Text("-50 dB")
                 Text("+15 dB")
             }
 

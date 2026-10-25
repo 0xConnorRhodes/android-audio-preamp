@@ -22,10 +22,10 @@ e2e_wait_text "active" 30
 e2e_wait_text "in-app" 10
 e2e_screenshot 01-active-inapp
 
-# Gain round-trip through the in-app engine: center tap = -4.5 dB.
+# Gain round-trip through the in-app engine: center tap = -17.5 dB.
 center="$(e2e_node_center "preamp gain")"
 adb_e shell input tap $center
-e2e_wait_text "active -4.5" 10
+e2e_wait_text "active -17.5" 10
 e2e_screenshot 02-gain-applied
 
 # Mechanism proof: the effect sits on the global output mix.

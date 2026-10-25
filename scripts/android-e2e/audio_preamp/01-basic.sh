@@ -27,11 +27,11 @@ e2e_screenshot 01-home
 e2e_assert_below_status_bar "preamp toggle"
 e2e_assert_below_status_bar "preamp gain"
 
-# Tap the slider's center -> snaps to the midpoint step (-4.5 dB).
+# Tap the slider's center -> snaps to the midpoint step (-17.5 dB).
 center="$(e2e_node_center "preamp gain")"
 adb_e shell input tap $center
 sleep 1
-e2e_wait_text "-4.5 dB" 10
+e2e_wait_text "-17.5 dB" 10
 e2e_screenshot 02-slider-mid
 
 # Enable: with v3 the effect attaches in-app (no Shizuku needed) — the tap

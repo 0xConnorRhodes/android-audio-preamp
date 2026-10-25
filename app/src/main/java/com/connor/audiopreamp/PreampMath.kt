@@ -4,7 +4,7 @@ import java.util.Locale
 
 /** Pure helpers around the dB value — unit-tested. */
 object PreampMath {
-    const val MIN_DB = -24f
+    const val MIN_DB = -50f
     const val MAX_DB = 15f
 
     /** Slider step in dB. */

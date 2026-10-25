@@ -30,7 +30,7 @@ class PreampMathTest {
 
     @Test
     fun stepsCoversHalfDbIncrements() {
-        // -24..+15 = 39 dB / 0.5 = 78 intervals = 77 steps.
-        assertEquals(77, PreampMath.steps())
+        // -50..+15 = 65 dB / 0.5 = 130 intervals = 129 steps.
+        assertEquals(129, PreampMath.steps())
     }
 }
