@@ -112,7 +112,7 @@ class PreampUserService : IPreampService.Stub() {
     /** Run `sh -c <cmd>` as shell uid. Output capped. */
     override fun runCmd(cmd: String): String = runCatching {
         val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
-        val text = p.inputStream.bufferedReader().use { it.readText(16384) }
+        val text = p.inputStream.bufferedReader().use { it.readText() }.take(16384)
         p.waitFor()
         text
     }.getOrElse { "error: ${it.message}" }
