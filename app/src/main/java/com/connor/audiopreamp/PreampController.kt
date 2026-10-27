@@ -106,7 +106,7 @@ object PreampController {
             ComponentName(context, PreampUserService::class.java),
         )
             .processNameSuffix("preamp")
-            .version(9) // bumped: dumpAf range-delete + thread summary
+            .version(10) // bumped: dump retries while bind lags; bind-timeout telemetry
         // Route changes (BT/wired/USB connect) both report routing evidence
         // and (debounced) re-arm the effect on the now-active output thread.
         AudioRoutes.register(context) { added, removed ->
@@ -270,12 +270,27 @@ object PreampController {
     /** One AudioFlinger excerpt per activation (not per slider move): the
      *  connect-headphones-then-enable repro changes nothing afterwards, so
      *  this snapshot shows which output thread media plays on and whether
-     *  our effect chain is attached to it. Needs the UserService bound
-     *  (shell uid); no-op otherwise. */
+     *  our effect chain is attached to it. The UserService bind can lag
+     *  (version bumps respawn the helper process) — wait for it, up to
+     *  ~24s, instead of skipping the dump silently. */
     private fun maybeDumpAf() {
         if (dumpedThisActivation) return
-        dumpedThisActivation = true
-        dumpAf("activate")
+        scope.launch {
+            repeat(8) {
+                if (bound != null) {
+                    dumpedThisActivation = true
+                    dumpAf("activate")
+                    return@launch
+                }
+                delay(3000)
+            }
+            if (!dumpedThisActivation) {
+                Telemetry.event(
+                    "af_dump_unavailable",
+                    mapOf("why" to "Shizuku UserService unbound for 24s after activation"),
+                )
+            }
+        }
     }
 
     private fun setLocalState(engine: PreampEngine, gainDb: Float) {
@@ -410,51 +425,58 @@ object PreampController {
      *  or the bind doesn't complete within [connectTimeoutMs] (a hung
      *  bindUserService — e.g. the UserService version bump forcing a respawn
      *  that never finishes — must not wedge the controller forever). */
-    private suspend fun connect(): IPreampService? = withTimeoutOrNull(connectTimeoutMs) {
-        suspendCancellableCoroutine { cont ->
-        var resumed = false
-        fun tryResume(v: IPreampService?) {
-            if (resumed) return
-            resumed = true
-            cont.resume(v)
-        }
-        synchronized(waiters) {
-            bound?.let {
-                tryResume(it)
-                return@suspendCancellableCoroutine
-            }
-            waiters += { tryResume(it) }
-            if (connecting) return@suspendCancellableCoroutine
-            connecting = true
-        }
-        cont.invokeOnCancellation { failPending() }
-        val a = args
-        if (a == null || !permissionGranted()) {
-            failPending()
-            return@suspendCancellableCoroutine
-        }
-        val c = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, service: IBinder) {
-                synchronized(waiters) {
-                    connecting = false
-                    bound = IPreampService.Stub.asInterface(service)
+    private suspend fun connect(): IPreampService? {
+        var timedOut = false
+        val res = withTimeoutOrNull(connectTimeoutMs) {
+            suspendCancellableCoroutine { cont ->
+                cont.invokeOnCancellation { timedOut = true; failPending() }
+                var resumed = false
+                fun tryResume(v: IPreampService?) {
+                    if (resumed) return
+                    resumed = true
+                    cont.resume(v)
                 }
-                flush(bound)
-            }
+                synchronized(waiters) {
+                    bound?.let {
+                        tryResume(it)
+                        return@suspendCancellableCoroutine
+                    }
+                    waiters += { tryResume(it) }
+                    if (connecting) return@suspendCancellableCoroutine
+                    connecting = true
+                }
+                val a = args
+                if (a == null || !permissionGranted()) {
+                    failPending()
+                    return@suspendCancellableCoroutine
+                }
+                val c = object : ServiceConnection {
+                    override fun onServiceConnected(name: ComponentName?, service: IBinder) {
+                        synchronized(waiters) {
+                            connecting = false
+                            bound = IPreampService.Stub.asInterface(service)
+                        }
+                        flush(bound)
+                    }
 
-            override fun onServiceDisconnected(name: ComponentName?) {
-                synchronized(waiters) {
-                    bound = null
-                    connecting = false
+                    override fun onServiceDisconnected(name: ComponentName?) {
+                        synchronized(waiters) {
+                            bound = null
+                            connecting = false
+                        }
+                        _state.update { it.copy(engine = "", effect = "", watchdog = false) }
+                        flush(null)
+                    }
                 }
-                _state.update { it.copy(engine = "", effect = "", watchdog = false) }
-                flush(null)
+                conn = c
+                val ok = runCatching { Shizuku.bindUserService(a, c) }.isSuccess
+                if (!ok) failPending()
             }
         }
-        conn = c
-        val ok = runCatching { Shizuku.bindUserService(a, c) }.isSuccess
-        if (!ok) failPending()
+        if (timedOut) {
+            Telemetry.event("shizuku_bind_timeout", mapOf("timeout_ms" to connectTimeoutMs))
         }
+        return res
     }
 
     private fun failPending() {
