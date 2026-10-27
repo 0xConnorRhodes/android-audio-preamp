@@ -106,7 +106,7 @@ object PreampController {
             ComponentName(context, PreampUserService::class.java),
         )
             .processNameSuffix("preamp")
-            .version(8) // bumped: dumpAf gained dumpsys-audio players section
+            .version(9) // bumped: dumpAf range-delete + thread summary
         // Route changes (BT/wired/USB connect) both report routing evidence
         // and (debounced) re-arm the effect on the now-active output thread.
         AudioRoutes.register(context) { added, removed ->
@@ -368,7 +368,7 @@ object PreampController {
         scope.launch {
             val excerpt = runCatching { svc.dumpAf() }.getOrDefault("")
             if (excerpt.isNotEmpty()) {
-                Telemetry.event("af_dump", mapOf("reason" to reason, "excerpt" to excerpt.take(48000)))
+                Telemetry.event("af_dump", mapOf("reason" to reason, "excerpt" to excerpt.take(134000)))
             }
         }
     }

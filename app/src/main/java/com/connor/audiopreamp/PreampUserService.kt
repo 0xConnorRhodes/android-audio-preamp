@@ -79,20 +79,28 @@ class PreampUserService : IPreampService.Stub() {
     }
 
     override fun dumpAf(): String {
-        // Two sections: (1) the full AudioFlinger thread dump with the noisy
-        // per-thread LOG lines excluded (AT::add/remove track history and
-        // CFG_EVENT lines flood megabytes — a naive head -c never gets past
-        // the second thread); (2) dumpsys audio's player table, which names
-        // the ACTIVE playback's attributes and routed device. An inclusion
-        // filter can't know every structural line across Android versions,
-        // so EXCLUDE known-noise and keep the rest.
+        // Three sections:
+        //  1. full thread dump with per-thread noise RANGE-deleted (sed):
+        //     signal-power histories and Local log: track histories run to
+        //     megabytes and evolve between Android versions — delete from
+        //     each marker to the next thread header, then grep -v the
+        //     remaining line-noise. 120 KB cap.
+        //  2. dumpsys audio player table — the ACTIVE playback's attributes
+        //     and routed device.
+        //  3. guaranteed-complete thread SUMMARY (threads, devices, effect
+        //     chains, active-track counts) — immune to any new noise
+        //     pattern flooding section 1.
         runCatching {
             val cmd =
                 "(dumpsys media.audio_flinger 2>/dev/null | " +
-                    "grep -vE 'removeTrack_l|threadLoop_standby|ExtendedTimestamp|FastMixer|monoPipe|BOOTTIME offset|Command\\{|Reply\\{|AT::|CFG_EVENT' | head -c 40000; " +
+                    "sed -E '/Signal power history|Local log:/,/(Output|Input) thread/d' | " +
+                    "grep -vE 'removeTrack_l|threadLoop_standby|ExtendedTimestamp|FastMixer|monoPipe|BOOTTIME offset|Command\\{|Reply\\{|AT::|CFG_EVENT' | head -c 120000; " +
                     "echo; echo '===== dumpsys audio players ====='; " +
                     "dumpsys audio 2>/dev/null | " +
-                    "grep -iE 'piid|usage|content.type|state|device|codec|attributes' | head -c 6000)"
+                    "grep -iE 'piid|usage|content.type|state|device|codec|attributes' | head -c 6000; " +
+                    "echo; echo '===== thread summary ====='; " +
+                    "dumpsys media.audio_flinger 2>/dev/null | " +
+                    "grep -E 'Output thread|Input thread|I/O handle|Output devices|Effect Chains|of which|AudioStreamOut.*flags|Session State|session.*cnt' | head -c 8000)"
             val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
             val text = p.inputStream.bufferedReader().use { it.readText() }
             p.waitFor()
