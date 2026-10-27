@@ -65,7 +65,7 @@ class PreampEngine private constructor(
                     return PreampEngine(
                         dp,
                         { gain -> dp.setInputGainAllChannelsTo(gain) },
-                        { dp.inputGainAllChannels.firstOrNull() },
+                        { runCatching { dp.getInputGainByChannelIndex(0) }.getOrNull() },
                         "DynamicsProcessing",
                     )
                 } catch (e: Exception) {

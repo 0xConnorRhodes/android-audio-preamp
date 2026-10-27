@@ -397,8 +397,8 @@ object PreampController {
                     // Disabled/no-control/gain-mismatch: heal via fresh attach.
                     scheduleRearm("health_poll")
                 }
-            } else if (bound != null) {
-                val svc = bound
+            } else {
+                val svc = bound ?: continue
                 val applied = runCatching { svc.effectHealthy(gainMb) }.getOrNull()
                 if (applied != null && applied != lastHealthApplied) {
                     Telemetry.event("effect_state", mapOf("host" to "shizuku", "applied" to applied))
