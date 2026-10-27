@@ -102,7 +102,7 @@ object PreampController {
             ComponentName(context, PreampUserService::class.java),
         )
             .processNameSuffix("preamp")
-            .version(6) // bumped: AIDL gained rearm()/dumpAf()
+            .version(7) // bumped: dumpAf filter/cap changed (full thread dump)
         // Route changes (BT/wired/USB connect) both report routing evidence
         // and (debounced) re-arm the effect on the now-active output thread.
         AudioRoutes.register(context) { added, removed ->
@@ -367,7 +367,7 @@ object PreampController {
         scope.launch {
             val excerpt = runCatching { svc.dumpAf() }.getOrDefault("")
             if (excerpt.isNotEmpty()) {
-                Telemetry.event("af_dump", mapOf("reason" to reason, "excerpt" to excerpt.take(12000)))
+                Telemetry.event("af_dump", mapOf("reason" to reason, "excerpt" to excerpt.take(40000)))
             }
         }
     }

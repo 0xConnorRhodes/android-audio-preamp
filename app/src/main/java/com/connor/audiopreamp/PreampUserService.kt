@@ -79,18 +79,20 @@ class PreampUserService : IPreampService.Stub() {
     }
 
     override fun dumpAf(): String {
-        // Threads (deep buffer / offload / direct), their devices and sample
-        // rates, effect chains and active tracks. Offload/direct threads
-        // playing while our effect sits enabled-but-unheard are the smoking
-        // gun for "no effect on this headset" (those paths bypass the
-        // output mix).
+        // Thread headers, devices, sample rates, effect chains and track
+        // tables — but NOT the hundreds of per-thread LOG lines dumpsys
+        // appends (removeTrack_l / threadLoop_standby / FastMixer history):
+        // an inclusion filter can't know every structural line format across
+        // Android versions, so EXCLUDE the known-noisy ones and keep the
+        // rest, capped at 40 KB (the LE/A2DP output threads sit far down the
+        // dump; 12 KB of unfiltered text never reached them).
         runCatching {
             val p = Runtime.getRuntime().exec(
                 arrayOf(
                     "sh", "-c",
                     "dumpsys media.audio_flinger 2>/dev/null | " +
-                        "grep -iE 'thread|i/o handle|effect|session|devices|sample rate|" +
-                        "flags|standby|started|format|usage|output|input|track' | head -c 12000",
+                        "grep -vE 'removeTrack_l|threadLoop_standby|ExtendedTimestamp|FastMixer|monoPipe|BOOTTIME offset|Command\\{|Reply\\{' | " +
+                        "head -c 40000",
                 ),
             )
             val text = p.inputStream.bufferedReader().use { it.readText() }
