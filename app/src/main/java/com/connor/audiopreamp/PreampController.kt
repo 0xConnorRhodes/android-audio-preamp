@@ -60,6 +60,12 @@ object PreampController {
          *  Null = no engine / unknown. False = attached but NOT applying —
          *  the "silently does nothing" case this tracks. */
         val effectApplied: Boolean? = null,
+        /** Media routes to a hi-res Bluetooth sink (LDAC/LE) that bypasses
+         *  the output mix — named device, or null. */
+        val hdBypass: String? = null,
+        /** We flipped the device's HD-codec preference off so the preamp
+         *  can apply (restored when the preamp stops). */
+        val hdDowngraded: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State())
@@ -106,7 +112,7 @@ object PreampController {
             ComponentName(context, PreampUserService::class.java),
         )
             .processNameSuffix("preamp")
-            .version(10) // bumped: dump retries while bind lags; bind-timeout telemetry
+            .version(11) // bumped: AIDL gained runCmd (codec-pref lever)
         // Route changes (BT/wired/USB connect) both report routing evidence
         // and (debounced) re-arm the effect on the now-active output thread.
         AudioRoutes.register(context) { added, removed ->
@@ -182,6 +188,7 @@ object PreampController {
     fun deactivate() {
         wantedGainMb = null
         dumpedThisActivation = false
+        restoreHdCodecPref()
         scope.launch {
             localEngine?.let { runCatching { it.release() } }
             localEngine = null
@@ -265,6 +272,7 @@ object PreampController {
       // the lock froze every later apply ("Connecting…" forever).
       armWatchdog(gainMb)
       maybeDumpAf()
+      checkHdBypass()
     }
 
     /** One AudioFlinger excerpt per activation (not per slider move): the
@@ -372,6 +380,7 @@ object PreampController {
             }
         }
         dumpAf(reason)
+        checkHdBypass()
     }
 
     /** Evidence for Bluetooth-only failures: which AudioFlinger threads are
@@ -404,6 +413,79 @@ object PreampController {
             ),
         )
         if (wantedGainMb != null) scheduleRearm("route_change")
+    }
+
+    // ---- HD/LE codec bypass --------------------------------------------------
+
+    /**
+     * Hi-res Bluetooth (LDAC over LE audio, or any >48 kHz sink) streams
+     * directly to the headphones and never passes the AudioFlinger output
+     * mix — a session-0 effect can never apply there. Best effort: flip the
+     * same per-device "HD Audio" codec preference the Settings UI uses
+     * (shell uid via Shizuku), forcing the classic SBC mixer path, and
+     * restore it when the preamp stops. If the lever doesn't take on this
+     * ROM, the UI says so and telemetry carries the evidence for the next
+     * step.
+     */
+    private var hdRestore: Pair<String, String>? = null // settings key -> old value
+
+    private fun checkHdBypass() {
+        val ctx = appContext ?: return
+        val route = (AudioRoutes.snapshot(ctx)["media_route"] as? List<Map<String, Any?>>)
+            ?.firstOrNull { (it["type"] as? String)?.startsWith("bt") == true }
+        if (route == null || route["hd"] != true) {
+            restoreHdCodecPref()
+            if (_state.value.hdBypass != null || _state.value.hdDowngraded) {
+                _state.update { it.copy(hdBypass = null, hdDowngraded = false) }
+            }
+            return
+        }
+        val name = (route["name"] as? String)?.removePrefix("LE_") ?: "Bluetooth"
+        _state.update { it.copy(hdBypass = name) }
+        if (hdRestore == null) scope.launch { downgradeHdCodecPref(route) }
+    }
+
+    private suspend fun downgradeHdCodecPref(route: Map<String, Any?>) {
+        val svc = bound ?: return
+        val mac = (route["address"] as? String).orEmpty()
+        // AOSP per-device pref ("bluetooth_a2dp_optional_codecs_<MAC>") and
+        // the legacy global key — the Settings "HD Audio" toggle backs
+        // these. Values: -1 unknown / 0 disabled / 1 enabled.
+        val keys = listOf(
+            "bluetooth_a2dp_optional_codecs_$mac",
+            "bluetooth_a2dp_optional_codecs_enabled",
+        )
+        val reads = keys.associate { k -> k to svc.runCmd("settings get global $k").trim() }
+        Telemetry.event(
+            "hd_bypass",
+            mapOf(
+                "route" to route,
+                "reads" to reads,
+                "codec" to svc.runCmd(
+                    "dumpsys bluetooth_manager 2>/dev/null | " +
+                        "grep -iE 'codec|ldac|le_audio|a2dp' | head -c 3000",
+                ).take(3000),
+                "bm_cmds" to svc.runCmd("cmd bluetooth_manager help 2>&1 | head -c 2000").take(2000),
+            ),
+        )
+        val key = keys.firstOrNull { reads[it]?.toIntOrNull() == 1 } ?: return
+        val old = reads[key] ?: return
+        svc.runCmd("settings put global $key 0")
+        hdRestore = key to old
+        _state.update { it.copy(hdDowngraded = true) }
+        Telemetry.event("hd_codec_downgraded", mapOf("key" to key, "old" to old))
+    }
+
+    private fun restoreHdCodecPref() {
+        val (key, old) = hdRestore ?: return
+        hdRestore = null
+        val svc = bound
+        scope.launch {
+            if (svc != null) {
+                svc.runCmd("settings put global $key $old")
+                Telemetry.event("hd_codec_restored", mapOf("key" to key, "value" to old))
+            }
+        }
     }
 
     // ---- Shizuku binding -------------------------------------------------------

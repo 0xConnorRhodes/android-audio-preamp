@@ -109,6 +109,14 @@ class PreampUserService : IPreampService.Stub() {
         return ""
     }
 
+    /** Run `sh -c <cmd>` as shell uid. Output capped. */
+    override fun runCmd(cmd: String): String = runCatching {
+        val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
+        val text = p.inputStream.bufferedReader().use { it.readText(16384) }
+        p.waitFor()
+        text
+    }.getOrElse { "error: ${it.message}" }
+
     override fun watch(gainMb: Int, b: IBinder) {
         this.gainMb = gainMb
         val old = watched

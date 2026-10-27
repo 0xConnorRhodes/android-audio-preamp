@@ -146,6 +146,23 @@ class PreampScreenTest {
     }
 
     @Test
+    fun flagsHdAudioBypass() {
+        setContent(
+            state = PreampController.State(
+                shizukuRunning = false, permission = false,
+                engine = "local/DynamicsProcessing",
+                effect = "active -19.5 dB (DynamicsProcessing, in-app)",
+                hdBypass = "WH-1000XM3",
+            ),
+            enabled = true,
+            gainDb = -19.5f,
+        )
+        rule.onNodeWithText(
+            "active -19.5 dB (DynamicsProcessing, in-app) · HD audio on WH-1000XM3 bypasses the preamp — turn HD off for it",
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun resetInvokesCallback() {
         var resets = 0
         setContent(

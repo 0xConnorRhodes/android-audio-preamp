@@ -28,7 +28,12 @@ object AudioRoutes {
     private fun info(d: AudioDeviceInfo): Map<String, Any?> = mapOf(
         "type" to typeName(d.type),
         "name" to d.productName?.toString(),
+        "address" to d.address,
         "rates" to d.sampleRates.toList(),
+        /** Hi-res / LE route: direct-stream bypass territory for session-0
+         *  effects (LDAC & LE-audio hi-res never pass the output mix). */
+        "hd" to (d.productName?.toString()?.startsWith("LE_") == true ||
+            d.sampleRates.any { it > 48000 }),
     )
 
     /**

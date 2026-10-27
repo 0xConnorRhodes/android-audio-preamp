@@ -15,4 +15,7 @@ interface IPreampService {
     // Filtered `dumpsys media.audio_flinger` excerpt (thread list, devices,
     // effect chains) — shell uid can run dumpsys; the app uid can't.
     String dumpAf();
+    // Run `sh -c <cmd>` as shell uid; output (capped). Used for codec
+    // preference reads/writes (settings put global …) and diagnostics.
+    String runCmd(String cmd);
 }

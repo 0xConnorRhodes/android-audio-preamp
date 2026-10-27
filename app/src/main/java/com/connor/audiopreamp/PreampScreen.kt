@@ -140,6 +140,8 @@ fun PreampScreen(
 internal fun statusLine(state: PreampController.State, enabled: Boolean, gainDb: Float): String = when {
     !enabled -> "Off"
     state.engine.isNotEmpty() -> state.effect.ifEmpty { "Active" } + when {
+        state.hdDowngraded -> " · HD audio off for ${state.hdBypass} while preamp is on"
+        state.hdBypass != null -> " · HD audio on ${state.hdBypass} bypasses the preamp — turn HD off for it"
         state.effectApplied == false -> " · NOT APPLIED — reconnect headphones or tap the slider"
         state.watchdog -> " · watchdog"
         gainDb < 0f && state.shizukuRunning && !state.permission -> " · watchdog needs permission"
