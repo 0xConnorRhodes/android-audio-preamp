@@ -126,6 +126,26 @@ class PreampScreenTest {
     }
 
     @Test
+    fun flagsWhenEffectAttachedButNotApplied() {
+        // The XM3 bug class: engine attached and "active" in status, but the
+        // framework reports it not enabled / no control / wrong gain — the
+        // UI must say so instead of pretending everything is fine.
+        setContent(
+            state = PreampController.State(
+                shizukuRunning = false, permission = false,
+                engine = "local/DynamicsProcessing",
+                effect = "active -6.0 dB (DynamicsProcessing, in-app)",
+                effectApplied = false,
+            ),
+            enabled = true,
+            gainDb = -6f,
+        )
+        rule.onNodeWithText(
+            "active -6.0 dB (DynamicsProcessing, in-app) · NOT APPLIED — reconnect headphones or tap the slider",
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun resetInvokesCallback() {
         var resets = 0
         setContent(

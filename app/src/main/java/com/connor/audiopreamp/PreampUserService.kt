@@ -1,11 +1,10 @@
 package com.connor.audiopreamp
 
-import android.media.audiofx.LoudnessEnhancer
 import android.os.IBinder
 import android.util.Log
 
 /**
- * Runs inside a Shizuku-spawned process (shell uid). Two jobs:
+ * Runs inside a Shizuku-spawned process (shell uid). Jobs:
  *
  *  1. Fallback EFFECT host (only when the app's own process can't insert a
  *     session-0 effect) — same engine chain as in-app.
@@ -15,6 +14,9 @@ import android.util.Log
  *     which force-stop of the app cannot touch. The pause runs detached
  *     (a backgrounded shell child) because Shizuku stops this process
  *     moments after the client binder dies.
+ *  3. DIAGNOSTICS — [dumpAf] returns a filtered `dumpsys media.audio_flinger`
+ *     excerpt (shell uid can run dumpsys; the app uid can't), for the
+ *     telemetry that debugs route-dependent failures.
  */
 class PreampUserService : IPreampService.Stub() {
 
@@ -55,6 +57,49 @@ class PreampUserService : IPreampService.Stub() {
         }
     }
 
+    /** Fresh effect on the current active output thread; old one released
+     *  only after the new one is armed (no gap back to full volume). */
+    override fun rearm(gainMb: Int) {
+        this.gainMb = gainMb
+        val old = engine
+        try {
+            engine = PreampEngine.swapIn(old, gainMb / 10f)
+            lastError = null
+        } catch (e: Exception) {
+            // Attach failed: old (if any) is still live and attenuating —
+            // keep it, just record the failure.
+            if (old != null) engine = old
+            lastError = "rearm: " + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    override fun effectHealthy(gainMb: Int): Boolean {
+        val e = engine ?: return false
+        return e.applied(gainMb / 10f)
+    }
+
+    override fun dumpAf(): String {
+        // Threads (deep buffer / offload / direct), their devices and sample
+        // rates, effect chains and active tracks. Offload/direct threads
+        // playing while our effect sits enabled-but-unheard are the smoking
+        // gun for "no effect on this headset" (those paths bypass the
+        // output mix).
+        runCatching {
+            val p = Runtime.getRuntime().exec(
+                arrayOf(
+                    "sh", "-c",
+                    "dumpsys media.audio_flinger 2>/dev/null | " +
+                        "grep -iE 'thread|i/o handle|effect|session|devices|sample rate|" +
+                        "flags|standby|started|format|usage|output|input|track' | head -c 12000",
+                ),
+            )
+            val text = p.inputStream.bufferedReader().use { it.readText() }
+            p.waitFor()
+            return text
+        }.onFailure { Log.w("PreampWatchdog", "dumpAf failed: $it") }
+        return ""
+    }
+
     override fun watch(gainMb: Int, b: IBinder) {
         this.gainMb = gainMb
         val old = watched
@@ -88,10 +133,15 @@ class PreampUserService : IPreampService.Stub() {
     override fun status(): String {
         val e = engine
         val watch = if (watched != null) " +watchdog" else ""
+        val health = when {
+            e == null -> ""
+            e.applied(gainMb / 10f) -> ""
+            else -> " [NOT APPLIED]"
+        }
         return when {
             lastError != null -> "error: $lastError$watch"
-            e != null -> "active ${gainMb / 10f} dB (${e.describe}, uid ${android.os.Process.myUid()}, Shizuku)$watch"
-            else -> "watchdog${if (gainMb < 0) "" else " (gain >= 0)"}"
+            e != null -> "active ${gainMb / 10f} dB (${e.describe}, uid ${android.os.Process.myUid()}, Shizuku)$health$watch"
+            else -> "watchdog${if (gainMb < 0) "" else " (gain >= 0)"}$watch"
         }
     }
 }

@@ -140,6 +140,7 @@ fun PreampScreen(
 internal fun statusLine(state: PreampController.State, enabled: Boolean, gainDb: Float): String = when {
     !enabled -> "Off"
     state.engine.isNotEmpty() -> state.effect.ifEmpty { "Active" } + when {
+        state.effectApplied == false -> " · NOT APPLIED — reconnect headphones or tap the slider"
         state.watchdog -> " · watchdog"
         gainDb < 0f && state.shizukuRunning && !state.permission -> " · watchdog needs permission"
         else -> ""
