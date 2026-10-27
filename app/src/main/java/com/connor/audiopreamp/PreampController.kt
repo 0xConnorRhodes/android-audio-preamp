@@ -36,13 +36,13 @@ import kotlin.coroutines.resume
  * [PreampEngine.create] itself tries DynamicsProcessing, then
  * LoudnessEnhancer, in whichever process hosts it.
  *
- * Robustness against route changes (the "worked on earbuds, no effect on the
+ * Robustness against route changes (the "worked on earbuds, dead with the
  * Sony XM3" bug class): a session-0 effect belongs to an AudioFlinger output
  * thread, and a Bluetooth connect/disconnect can move media to a different
- * thread the effect isn't attached to. An [AudioRoutes] callback (plus a
- * low-frequency health poll) notices; [rearm] attaches a fresh effect to the
- * now-active thread and only then releases the old one. Every step reports
- * to telemetry so failures reproducible only on the phone leave evidence.
+ * thread the effect isn't attached to. An [AudioRoutes] callback notices;
+ * [rearm] attaches a fresh effect to the now-active thread and only then
+ * releases the old one. Everything reports to telemetry so failures
+ * reproducible only on the phone leave evidence.
  */
 object PreampController {
 
@@ -85,8 +85,8 @@ object PreampController {
     private val waiters = mutableListOf<(IPreampService?) -> Unit>()
 
     private var rearmJob: Job? = null
-    private var lastHealthApplied: Boolean? = null
     private var lastApplyKey: String? = null
+    private var dumpedThisActivation = false
 
     /** Serializes engine creation — activate() and the UI refresh loop can
      *  both call apply(); without this, two engines get attached to session 0
@@ -103,12 +103,11 @@ object PreampController {
         )
             .processNameSuffix("preamp")
             .version(6) // bumped: AIDL gained rearm()/dumpAf()
-        // Route changes (BT/wired/USB connect) are both the likely trigger
-        // of the effect going silent AND the signal to re-arm.
+        // Route changes (BT/wired/USB connect) both report routing evidence
+        // and (debounced) re-arm the effect on the now-active output thread.
         AudioRoutes.register(context) { added, removed ->
             scope.launch { onRouteChanged(added, removed) }
         }
-        scope.launch { healthLoop() }
         Shizuku.addBinderReceivedListenerSticky { scope.launch { refresh() } }
         Shizuku.addBinderDeadListener {
             bound = null
@@ -143,6 +142,7 @@ object PreampController {
     fun activate(gainMb: Int, forceShizukuHost: Boolean = false) {
         wantedGainMb = gainMb
         forceShizuku = forceShizukuHost
+        dumpedThisActivation = false
         Telemetry.event(
             "activate",
             mapOf("gain_db" to gainMb / 10f, "force_shizuku" to forceShizukuHost),
@@ -177,7 +177,7 @@ object PreampController {
     /** FGS stopped / user disabled: release the effect everywhere. */
     fun deactivate() {
         wantedGainMb = null
-        lastHealthApplied = null
+        dumpedThisActivation = false
         scope.launch {
             localEngine?.let { runCatching { it.release() } }
             localEngine = null
@@ -199,6 +199,7 @@ object PreampController {
                 runCatching { existing.setGain(gainDb) }
                 setLocalState(existing, gainDb)
                 armWatchdog(gainMb)
+                maybeDumpAf()
                 return
             }
             if (!localFailed) {
@@ -209,6 +210,7 @@ object PreampController {
                     Telemetry.event("engine_created", mapOf("host" to "local", "engine" to e.describe))
                     setLocalState(e, gainDb)
                     armWatchdog(gainMb)
+                    maybeDumpAf()
                     return
                 } catch (ex: Exception) {
                     localFailed = true
@@ -261,6 +263,18 @@ object PreampController {
         // available, make sure the user service holds our heartbeat — even
         // when the effect itself is hosted in-app.
         armWatchdog(gainMb)
+        maybeDumpAf()
+    }
+
+    /** One AudioFlinger excerpt per activation (not per slider move): the
+     *  connect-headphones-then-enable repro changes nothing afterwards, so
+     *  this snapshot shows which output thread media plays on and whether
+     *  our effect chain is attached to it. Needs the UserService bound
+     *  (shell uid); no-op otherwise. */
+    private fun maybeDumpAf() {
+        if (dumpedThisActivation) return
+        dumpedThisActivation = true
+        dumpAf("activate")
     }
 
     private fun setLocalState(engine: PreampEngine, gainDb: Float) {
@@ -374,48 +388,6 @@ object PreampController {
             ),
         )
         if (wantedGainMb != null) scheduleRearm("route_change")
-    }
-
-    /**
-     * Cheap safety net while enabled (the AudioDeviceCallback only fires on
-     * device-set changes; the effect can also lose control/disable without
-     * one). Polls health every 10s, re-arms on failure, and reports state
-     * TRANSITIONS only — no per-poll telemetry spam.
-     */
-    private suspend fun healthLoop() {
-        while (true) {
-            delay(10_000)
-            val gainMb = wantedGainMb
-            if (gainMb == null) {
-                lastHealthApplied = null
-                continue
-            }
-            val gainDb = gainMb / 10f
-            val engine = localEngine
-            if (engine != null) {
-                val applied = engine.applied(gainDb)
-                if (applied != lastHealthApplied) {
-                    Telemetry.event(
-                        "effect_state",
-                        mapOf("host" to "local", "applied" to applied, "health" to engine.health()),
-                    )
-                    _state.update { it.copy(effectApplied = applied) }
-                    lastHealthApplied = applied
-                }
-                if (!applied) {
-                    // Disabled/no-control/gain-mismatch: heal via fresh attach.
-                    scheduleRearm("health_poll")
-                }
-            } else {
-                val svc = bound ?: continue
-                val applied = runCatching { svc.effectHealthy(gainMb) }.getOrNull()
-                if (applied != null && applied != lastHealthApplied) {
-                    Telemetry.event("effect_state", mapOf("host" to "shizuku", "applied" to applied))
-                    _state.update { it.copy(effectApplied = applied) }
-                    lastHealthApplied = applied
-                }
-            }
-        }
     }
 
     // ---- Shizuku binding -------------------------------------------------------
