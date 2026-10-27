@@ -85,9 +85,8 @@ object PreampController {
     private var connecting = false
     private val waiters = mutableListOf<(IPreampService?) -> Unit>()
 
-    private companion object {
-        const val CONNECT_TIMEOUT_MS = 8_000L
-    }
+    /** A hung Shizuku bind must never wedge the controller. */
+    private val connectTimeoutMs = 8_000L
 
     private var rearmJob: Job? = null
     private var lastApplyKey: String? = null
@@ -408,10 +407,10 @@ object PreampController {
     }
 
     /** Suspends until the UserService is bound; null if Shizuku is unusable
-     *  or the bind doesn't complete within [CONNECT_TIMEOUT_MS] (a hung
+     *  or the bind doesn't complete within [connectTimeoutMs] (a hung
      *  bindUserService — e.g. the UserService version bump forcing a respawn
      *  that never finishes — must not wedge the controller forever). */
-    private suspend fun connect(): IPreampService? = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
+    private suspend fun connect(): IPreampService? = withTimeoutOrNull(connectTimeoutMs) {
         suspendCancellableCoroutine { cont ->
         var resumed = false
         fun tryResume(v: IPreampService?) {
@@ -455,6 +454,7 @@ object PreampController {
         conn = c
         val ok = runCatching { Shizuku.bindUserService(a, c) }.isSuccess
         if (!ok) failPending()
+        }
     }
 
     private fun failPending() {
