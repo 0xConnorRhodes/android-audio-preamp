@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import rikka.shizuku.Shizuku
 import kotlin.coroutines.resume
 
@@ -85,6 +87,13 @@ object PreampController {
     private var rearmJob: Job? = null
     private var lastHealthApplied: Boolean? = null
     private var lastApplyKey: String? = null
+
+    /** Serializes engine creation — activate() and the UI refresh loop can
+     *  both call apply(); without this, two engines get attached to session 0
+     *  concurrently and one leaks (double gain; telemetry caught it doing
+     *  exactly that: engine_created LoudnessEnhancer + DynamicsProcessing
+     *  30 ms apart). */
+    private val applyMutex = Mutex()
 
     fun init(context: Context) {
         if (args != null) return // re-registering would duplicate callbacks
@@ -179,7 +188,7 @@ object PreampController {
         }
     }
 
-    suspend fun apply(gainMb: Int) {
+    suspend fun apply(gainMb: Int) = applyMutex.withLock {
         wantedGainMb = gainMb
         val gainDb = gainMb / 10f
 
