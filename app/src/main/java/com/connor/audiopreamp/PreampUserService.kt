@@ -79,22 +79,21 @@ class PreampUserService : IPreampService.Stub() {
     }
 
     override fun dumpAf(): String {
-        // Thread headers, devices, sample rates, effect chains and track
-        // tables — but NOT the hundreds of per-thread LOG lines dumpsys
-        // appends (removeTrack_l / threadLoop_standby / FastMixer history):
-        // an inclusion filter can't know every structural line format across
-        // Android versions, so EXCLUDE the known-noisy ones and keep the
-        // rest, capped at 40 KB (the LE/A2DP output threads sit far down the
-        // dump; 12 KB of unfiltered text never reached them).
+        // Two sections: (1) the full AudioFlinger thread dump with the noisy
+        // per-thread LOG lines excluded (AT::add/remove track history and
+        // CFG_EVENT lines flood megabytes — a naive head -c never gets past
+        // the second thread); (2) dumpsys audio's player table, which names
+        // the ACTIVE playback's attributes and routed device. An inclusion
+        // filter can't know every structural line across Android versions,
+        // so EXCLUDE known-noise and keep the rest.
         runCatching {
-            val p = Runtime.getRuntime().exec(
-                arrayOf(
-                    "sh", "-c",
-                    "dumpsys media.audio_flinger 2>/dev/null | " +
-                        "grep -vE 'removeTrack_l|threadLoop_standby|ExtendedTimestamp|FastMixer|monoPipe|BOOTTIME offset|Command\\{|Reply\\{' | " +
-                        "head -c 40000",
-                ),
-            )
+            val cmd =
+                "(dumpsys media.audio_flinger 2>/dev/null | " +
+                    "grep -vE 'removeTrack_l|threadLoop_standby|ExtendedTimestamp|FastMixer|monoPipe|BOOTTIME offset|Command\\{|Reply\\{|AT::|CFG_EVENT' | head -c 40000; " +
+                    "echo; echo '===== dumpsys audio players ====='; " +
+                    "dumpsys audio 2>/dev/null | " +
+                    "grep -iE 'piid|usage|content.type|state|device|codec|attributes' | head -c 6000)"
+            val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
             val text = p.inputStream.bufferedReader().use { it.readText() }
             p.waitFor()
             return text
