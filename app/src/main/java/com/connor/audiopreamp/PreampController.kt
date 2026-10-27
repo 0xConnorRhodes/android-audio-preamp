@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import kotlin.coroutines.resume
 
@@ -83,6 +84,10 @@ object PreampController {
 
     private var connecting = false
     private val waiters = mutableListOf<(IPreampService?) -> Unit>()
+
+    private companion object {
+        const val CONNECT_TIMEOUT_MS = 8_000L
+    }
 
     private var rearmJob: Job? = null
     private var lastApplyKey: String? = null
@@ -188,7 +193,8 @@ object PreampController {
         }
     }
 
-    suspend fun apply(gainMb: Int) = applyMutex.withLock {
+    suspend fun apply(gainMb: Int) {
+      applyMutex.withLock {
         wantedGainMb = gainMb
         val gainDb = gainMb / 10f
 
@@ -198,9 +204,7 @@ object PreampController {
             if (existing != null) {
                 runCatching { existing.setGain(gainDb) }
                 setLocalState(existing, gainDb)
-                armWatchdog(gainMb)
-                maybeDumpAf()
-                return
+                return@withLock
             }
             if (!localFailed) {
                 try {
@@ -209,9 +213,7 @@ object PreampController {
                     localEngine = e
                     Telemetry.event("engine_created", mapOf("host" to "local", "engine" to e.describe))
                     setLocalState(e, gainDb)
-                    armWatchdog(gainMb)
-                    maybeDumpAf()
-                    return
+                    return@withLock
                 } catch (ex: Exception) {
                     localFailed = true
                     localError = ex.message ?: ex.javaClass.simpleName
@@ -227,7 +229,7 @@ object PreampController {
         val svc = connect()
         if (svc == null) {
             _state.update { it.copy(engine = "", effectApplied = null) }
-            return
+            return@withLock
         }
         runCatching { svc.setGain(gainMb) }
         val status = runCatching { svc.status() }.getOrDefault("")
@@ -258,12 +260,12 @@ object PreampController {
                 ),
             )
         }
-
-        // Death watchdog: whenever we're attenuating and Shizuku is
-        // available, make sure the user service holds our heartbeat — even
-        // when the effect itself is hosted in-app.
-        armWatchdog(gainMb)
-        maybeDumpAf()
+      }
+      // Outside the mutex: armWatchdog/maybeDumpAf bind the UserService,
+      // which can suspend for a long time on a bad bind — a hung bind inside
+      // the lock froze every later apply ("Connecting…" forever).
+      armWatchdog(gainMb)
+      maybeDumpAf()
     }
 
     /** One AudioFlinger excerpt per activation (not per slider move): the
@@ -405,8 +407,12 @@ object PreampController {
         _state.update { it.copy(watchdog = ok) }
     }
 
-    /** Suspends until the UserService is bound; null if Shizuku is unusable. */
-    private suspend fun connect(): IPreampService? = suspendCancellableCoroutine { cont ->
+    /** Suspends until the UserService is bound; null if Shizuku is unusable
+     *  or the bind doesn't complete within [CONNECT_TIMEOUT_MS] (a hung
+     *  bindUserService — e.g. the UserService version bump forcing a respawn
+     *  that never finishes — must not wedge the controller forever). */
+    private suspend fun connect(): IPreampService? = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
+        suspendCancellableCoroutine { cont ->
         var resumed = false
         fun tryResume(v: IPreampService?) {
             if (resumed) return
@@ -422,6 +428,7 @@ object PreampController {
             if (connecting) return@suspendCancellableCoroutine
             connecting = true
         }
+        cont.invokeOnCancellation { failPending() }
         val a = args
         if (a == null || !permissionGranted()) {
             failPending()
