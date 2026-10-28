@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
                         delay(120)
                         prefs.gainDb = db
                         if (enabled) {
-                            PreampController.apply(PreampMath.toMillibels(db))
+                            PreampController.apply(db)
                             PreampForegroundService.updateNotification(this@MainActivity, db)
                         }
                         pendingGain = null

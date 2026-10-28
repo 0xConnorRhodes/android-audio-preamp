@@ -78,7 +78,7 @@ object PreampController {
     private var conn: ServiceConnection? = null
 
     @Volatile private var bound: IPreampService? = null
-    @Volatile private var wantedGainMb: Int? = null
+    @Volatile private var wantedGainDb: Float? = null
     @Volatile private var forceShizuku = false
 
     /** Token handed to the Shizuku watchdog; its death == our process death. */
@@ -112,7 +112,7 @@ object PreampController {
             ComponentName(context, PreampUserService::class.java),
         )
             .processNameSuffix("preamp")
-            .version(11) // bumped: AIDL gained runCmd (codec-pref lever)
+            .version(12) // bumped: AIDL gain params are true dB (float)
         // Route changes (BT/wired/USB connect) both report routing evidence
         // and (debounced) re-arm the effect on the now-active output thread.
         AudioRoutes.register(context) { added, removed ->
@@ -138,7 +138,7 @@ object PreampController {
         _state.update {
             it.copy(shizukuRunning = running, permission = running && permissionGranted())
         }
-        val gain = wantedGainMb ?: return
+        val gain = wantedGainDb ?: return
         if (localEngine != null || bound != null) {
             // Engine alive — but the death watchdog may still be unarmed
             // (e.g. permission just granted, Shizuku just came up).
@@ -148,14 +148,18 @@ object PreampController {
         apply(gain)
     }
 
-    /** FGS started, or the user changed the gain while active. */
-    fun activate(gainMb: Int, forceShizukuHost: Boolean = false) {
-        wantedGainMb = gainMb
+    /** FGS started, or the user changed the gain while active.
+     *  [gainDb] is the slider value in TRUE dB — passed to the effect
+     *  engines as-is (DynamicsProcessing input gain is dB). Never convert
+     *  it with PreampMath.toMillibels here: that's for LoudnessEnhancer
+     *  target gain only, and routing it here is the v16 100x bug. */
+    fun activate(gainDb: Float, forceShizukuHost: Boolean = false) {
+        wantedGainDb = gainDb
         forceShizuku = forceShizukuHost
         dumpedThisActivation = false
         Telemetry.event(
             "activate",
-            mapOf("gain_db" to gainMb / 10f, "force_shizuku" to forceShizukuHost),
+            mapOf("gain_db" to gainDb, "force_shizuku" to forceShizukuHost),
         )
         scope.launch {
             if (forceShizukuHost) {
@@ -163,12 +167,12 @@ object PreampController {
                 localEngine = null
                 localFailed = true // stay off the local path while forced
             }
-            apply(gainMb)
+            apply(gainDb)
         }
     }
 
     /** True while attenuating — releasing the effect now would spike volume. */
-    fun safetyActive(): Boolean = (wantedGainMb ?: 0) < 0
+    fun safetyActive(): Boolean = (wantedGainDb ?: 0f) < 0f
 
     /** Pause media via whichever host can (shell uid works; app-uid
      *  dispatchMediaKeyEvent is a silent no-op on modern Android).
@@ -186,7 +190,7 @@ object PreampController {
 
     /** FGS stopped / user disabled: release the effect everywhere. */
     fun deactivate() {
-        wantedGainMb = null
+        wantedGainDb = null
         dumpedThisActivation = false
         restoreHdCodecPref()
         scope.launch {
@@ -199,10 +203,9 @@ object PreampController {
         }
     }
 
-    suspend fun apply(gainMb: Int) {
+    suspend fun apply(gainDb: Float) {
       applyMutex.withLock {
-        wantedGainMb = gainMb
-        val gainDb = gainMb / 10f
+        wantedGainDb = gainDb
 
         // Host 1: our own process.
         if (!forceShizuku) {
@@ -237,9 +240,9 @@ object PreampController {
             _state.update { it.copy(engine = "", effectApplied = null) }
             return@withLock
         }
-        runCatching { svc.setGain(gainMb) }
+        runCatching { svc.setGain(gainDb) }
         val status = runCatching { svc.status() }.getOrDefault("")
-        val applied = runCatching { svc.effectHealthy(gainMb) }.getOrNull()
+        val applied = runCatching { svc.effectHealthy(gainDb) }.getOrNull()
         val shown = if (status.startsWith("error") && localError.isNotEmpty() && !forceShizuku) {
             "$status (in-app attach also failed: $localError)"
         } else {
@@ -252,7 +255,7 @@ object PreampController {
                 effectApplied = if (status.startsWith("active")) applied else null,
             )
         }
-        val key = "${gainMb}|shizuku|$applied"
+        val key = "${gainDb}|shizuku|$applied"
         if (key != lastApplyKey) {
             lastApplyKey = key
             Telemetry.event(
@@ -270,7 +273,7 @@ object PreampController {
       // Outside the mutex: armWatchdog/maybeDumpAf bind the UserService,
       // which can suspend for a long time on a bad bind — a hung bind inside
       // the lock froze every later apply ("Connecting…" forever).
-      armWatchdog(gainMb)
+      armWatchdog(gainDb)
       maybeDumpAf()
       checkHdBypass()
     }
@@ -340,8 +343,7 @@ object PreampController {
     }
 
     private suspend fun rearm(reason: String) {
-        val gainMb = wantedGainMb ?: return
-        val gainDb = gainMb / 10f
+        val gainDb = wantedGainDb ?: return
         val engine = localEngine
         if (engine != null) {
             try {
@@ -368,14 +370,14 @@ object PreampController {
         }
         val svc = bound
         if (svc != null && engine == null) {
-            val ok = runCatching { svc.rearm(gainMb); true }.getOrDefault(false)
+            val ok = runCatching { svc.rearm(gainDb); true }.getOrDefault(false)
             val status = runCatching { svc.status() }.getOrDefault("")
             Telemetry.event("rearm", mapOf("reason" to reason, "host" to "shizuku", "ok" to ok, "status" to status))
             _state.update {
                 it.copy(
                     engine = if (status.startsWith("active")) "shizuku" else "",
                     effect = status,
-                    effectApplied = if (status.startsWith("active")) runCatching { svc.effectHealthy(gainMb) }.getOrNull() else null,
+                    effectApplied = if (status.startsWith("active")) runCatching { svc.effectHealthy(gainDb) }.getOrNull() else null,
                 )
             }
         }
@@ -412,7 +414,7 @@ object PreampController {
                 "routes" to (ctx?.let { AudioRoutes.snapshot(it) }),
             ),
         )
-        if (wantedGainMb != null) scheduleRearm("route_change")
+        if (wantedGainDb != null) scheduleRearm("route_change")
     }
 
     // ---- HD/LE codec bypass --------------------------------------------------
@@ -490,8 +492,8 @@ object PreampController {
 
     // ---- Shizuku binding -------------------------------------------------------
 
-    private suspend fun armWatchdog(gainMb: Int) {
-        if (bound == null && !(gainMb < 0 && permissionGranted())) {
+    private suspend fun armWatchdog(gainDb: Float) {
+        if (bound == null && !(gainDb < 0 && permissionGranted())) {
             if (_state.value.watchdog) _state.update { it.copy(watchdog = false) }
             return
         }
@@ -499,7 +501,7 @@ object PreampController {
             _state.update { it.copy(watchdog = false) }
             return
         }
-        val ok = runCatching { svc.watch(gainMb, heartbeat); true }.getOrDefault(false)
+        val ok = runCatching { svc.watch(gainDb, heartbeat); true }.getOrDefault(false)
         _state.update { it.copy(watchdog = ok) }
     }
 

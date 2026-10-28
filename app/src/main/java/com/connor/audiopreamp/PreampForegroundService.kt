@@ -46,7 +46,7 @@ class PreampForegroundService : Service() {
                 val gainDb = PreampMath.clampDb(prefs.gainDb)
                 goForeground(gainDb)
                 PreampController.activate(
-                    PreampMath.toMillibels(gainDb),
+                    gainDb,
                     intent?.getBooleanExtra(EXTRA_FORCE_SHIZUKU, false) == true,
                 )
                 START_STICKY

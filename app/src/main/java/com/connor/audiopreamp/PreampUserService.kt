@@ -22,13 +22,13 @@ class PreampUserService : IPreampService.Stub() {
 
     private var engine: PreampEngine? = null
     private var lastError: String? = null
-    private var gainMb: Int = 0
+    private var gainDb: Float = 0f
     private var watched: IBinder? = null
 
     private val deathRecipient = IBinder.DeathRecipient {
-        val g = gainMb
+        val g = gainDb
         if (g < 0) {
-            Log.w("PreampWatchdog", "app died at ${g / 10f} dB — pausing media")
+            Log.w("PreampWatchdog", "app died at ${g} dB — pausing media")
             // Detached: survives Shizuku tearing this process down. cmd is
             // native (fast); input is a slow app_process backup — parallel,
             // so neither blocks the other. No sleep: every ms here is
@@ -44,11 +44,11 @@ class PreampUserService : IPreampService.Stub() {
         }
     }
 
-    override fun setGain(gainMb: Int) {
-        this.gainMb = gainMb
+    override fun setGain(gainDb: Float) {
+        this.gainDb = gainDb
         try {
             if (engine == null) engine = PreampEngine.create()
-            engine!!.setGain(gainMb / 10f)
+            engine!!.setGain(gainDb)
             lastError = null
         } catch (e: Exception) {
             lastError = e.message ?: e.javaClass.simpleName
@@ -59,11 +59,11 @@ class PreampUserService : IPreampService.Stub() {
 
     /** Fresh effect on the current active output thread; old one released
      *  only after the new one is armed (no gap back to full volume). */
-    override fun rearm(gainMb: Int) {
-        this.gainMb = gainMb
+    override fun rearm(gainDb: Float) {
+        this.gainDb = gainDb
         val old = engine
         try {
-            engine = PreampEngine.swapIn(old, gainMb / 10f)
+            engine = PreampEngine.swapIn(old, gainDb)
             lastError = null
         } catch (e: Exception) {
             // Attach failed: old (if any) is still live and attenuating —
@@ -73,9 +73,9 @@ class PreampUserService : IPreampService.Stub() {
         }
     }
 
-    override fun effectHealthy(gainMb: Int): Boolean {
+    override fun effectHealthy(gainDb: Float): Boolean {
         val e = engine ?: return false
-        return e.applied(gainMb / 10f)
+        return e.applied(gainDb)
     }
 
     override fun dumpAf(): String {
@@ -117,8 +117,8 @@ class PreampUserService : IPreampService.Stub() {
         text
     }.getOrElse { "error: ${it.message}" }
 
-    override fun watch(gainMb: Int, b: IBinder) {
-        this.gainMb = gainMb
+    override fun watch(gainDb: Float, b: IBinder) {
+        this.gainDb = gainDb
         val old = watched
         if (old != null && old != b) runCatching { old.unlinkToDeath(deathRecipient, 0) }
         runCatching { b.linkToDeath(deathRecipient, 0) }
@@ -152,13 +152,13 @@ class PreampUserService : IPreampService.Stub() {
         val watch = if (watched != null) " +watchdog" else ""
         val health = when {
             e == null -> ""
-            e.applied(gainMb / 10f) -> ""
+            e.applied(gainDb) -> ""
             else -> " [NOT APPLIED]"
         }
         return when {
             lastError != null -> "error: $lastError$watch"
-            e != null -> "active ${gainMb / 10f} dB (${e.describe}, uid ${android.os.Process.myUid()}, Shizuku)$health$watch"
-            else -> "watchdog${if (gainMb < 0) "" else " (gain >= 0)"}$watch"
+            e != null -> "active ${gainDb} dB (${e.describe}, uid ${android.os.Process.myUid()}, Shizuku)$health$watch"
+            else -> "watchdog${if (gainDb < 0) "" else " (gain >= 0)"}$watch"
         }
     }
 }

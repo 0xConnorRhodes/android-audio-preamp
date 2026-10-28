@@ -14,6 +14,17 @@ class PreampMathTest {
     }
 
     @Test
+    fun millibelsAreTrueDb_notTheOld10xScale() {
+        // Regression pins for the v16 bug: the controller divided these
+        // millibels by 10 to "recover dB", so DynamicsProcessing received
+        // slider * 100 dB (-0.5 slider → -50 dB, barely audible; -2 →
+        // silence). These values feed ONLY the LoudnessEnhancer path now.
+        assertEquals(-500, PreampMath.toMillibels(-0.5f))
+        assertEquals(-2000, PreampMath.toMillibels(-2f))
+        assertEquals(-20000, PreampMath.toMillibels(-20f))
+    }
+
+    @Test
     fun clampsToSliderRange() {
         assertEquals(PreampMath.MIN_DB, PreampMath.clampDb(-99f), 0f)
         assertEquals(PreampMath.MAX_DB, PreampMath.clampDb(99f), 0f)
