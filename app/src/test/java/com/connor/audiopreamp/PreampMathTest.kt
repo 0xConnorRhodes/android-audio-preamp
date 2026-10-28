@@ -8,9 +8,9 @@ class PreampMathTest {
     @Test
     fun convertsDbToMillibels() {
         assertEquals(0, PreampMath.toMillibels(0f))
-        assertEquals(35, PreampMath.toMillibels(3.5f))
-        assertEquals(-245, PreampMath.toMillibels(-24.5f))
-        assertEquals(150, PreampMath.toMillibels(15f))
+        assertEquals(3500, PreampMath.toMillibels(3.5f))
+        assertEquals(-24500, PreampMath.toMillibels(-24.5f))
+        assertEquals(15000, PreampMath.toMillibels(15f))
     }
 
     @Test

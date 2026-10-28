@@ -12,8 +12,11 @@ object PreampMath {
 
     fun clampDb(db: Float): Float = db.coerceIn(MIN_DB, MAX_DB)
 
-    /** LoudnessEnhancer.setTargetGain takes millibels. */
-    fun toMillibels(db: Float): Int = Math.round(db * 10f)
+    /** LoudnessEnhancer.setTargetGain takes millibels. True conversion:
+     *  a dB here is now the same dB as in the audiobook player and
+     *  podcasts2 (all three used to disagree by 10-100x). Stored prefs are
+     *  divided by 10 once in [PreampPrefs] so loudness is unchanged. */
+    fun toMillibels(db: Float): Int = Math.round(db * 1000f)
 
     fun formatDb(db: Float): String =
         if (db == 0f) "0.0 dB" else String.format(Locale.US, "%+.1f dB", db)

@@ -77,8 +77,8 @@ class PreampEngine private constructor(
                 le.enabled = true
                 return PreampEngine(
                     le,
-                    { gain -> le.setTargetGain(Math.round(gain * 10)) },
-                    { le.targetGain / 10f },
+                    { gain -> le.setTargetGain(Math.round(gain * 1000)) },
+                    { le.targetGain / 1000f },
                     "LoudnessEnhancer",
                 )
             } catch (e: Exception) {
