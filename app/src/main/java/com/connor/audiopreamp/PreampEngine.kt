@@ -15,7 +15,6 @@ import android.os.Build
  * volume measurements on an AVD need the LoudnessEnhancer fallback. Real
  * devices' vendor DP honors input gain (phone-confirmed). Set from
  * MainActivity's "force_le" intent extra.
- */
  *
  * DynamicsProcessing is the effect designed for output-mix attach (API 28+,
  * present on most devices) — LoudnessEnhancer is only insertable on some
