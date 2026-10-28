@@ -9,6 +9,14 @@ import android.os.Build
  * One global-preamp engine: an AudioEffect attached to session 0 (the global
  * output mix), so its gain applies to ALL media audio.
  *
+ * E2E lever: [forceLoudnessEnhancer] skips the DynamicsProcessing attempt —
+ * the AOSP (emulator) DP implementation accepts setInputGainAllChannelsTo and
+ * reports it back via getInputGainByChannelIndex while processing nothing, so
+ * volume measurements on an AVD need the LoudnessEnhancer fallback. Real
+ * devices' vendor DP honors input gain (phone-confirmed). Set from
+ * MainActivity's "force_le" intent extra.
+ */
+ *
  * DynamicsProcessing is the effect designed for output-mix attach (API 28+,
  * present on most devices) — LoudnessEnhancer is only insertable on some
  * ROMs and is the fallback. Whichever ctor doesn't throw wins; construction
@@ -56,9 +64,11 @@ class PreampEngine private constructor(
     }
 
     companion object {
+        @Volatile var forceLoudnessEnhancer: Boolean = false
+
         fun create(): PreampEngine {
             var first: Exception? = null
-            if (Build.VERSION.SDK_INT >= 28) {
+            if (Build.VERSION.SDK_INT >= 28 && !forceLoudnessEnhancer) {
                 try {
                     val dp = DynamicsProcessing(0 /* session 0 = output mix */)
                     dp.enabled = true

@@ -110,6 +110,11 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(PreampForegroundService.EXTRA_FORCE_SHIZUKU, false) == true) {
             PreampForegroundService.start(this, forceShizuku = true)
         }
+        if (intent?.getBooleanExtra("force_le", false) == true) {
+            // E2E: exercise the LoudnessEnhancer fallback (emulator DP sw
+            // impl ignores input gain — see PreampEngine.forceLoudnessEnhancer).
+            PreampEngine.forceLoudnessEnhancer = true
+        }
         // e2e: exercise the in-app pause path (whichever host can pause).
         if (intent?.getBooleanExtra("safety_test_pause", false) == true) {
             PreampController.pauseMediaNow(this, "test")

@@ -54,7 +54,11 @@ EOF
 }
 
 # --- baseline: preamp OFF --------------------------------------------------
-e2e_launch "$PKG/.MainActivity"
+# force_le: the AOSP emulator DynamicsProcessing sw impl accepts input gain
+# without processing it (see PreampEngine.forceLoudnessEnhancer), so the
+# measurable path on an AVD is the LoudnessEnhancer fallback. On real
+# devices the DP path applies for real.
+adb_e shell am start -n "$PKG/.MainActivity" --ez force_le true >/dev/null
 e2e_wait_text "Audio Preamp" 30
 e2e_wait_text "Off" 15
 sleep 4
