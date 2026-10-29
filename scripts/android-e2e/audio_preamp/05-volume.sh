@@ -63,7 +63,12 @@ e2e_tap_text "preamp toggle"
 e2e_wait_text "active" 20
 for i in $(seq 12); do e2e_tap_text "preamp minus"; sleep 0.2; done
 e2e_wait_text "-6.0 dB" 10
-e2e_wait_text "NOT APPLIED" 5 && { echo "e2e: FAIL — engine reports [NOT APPLIED]" >&2; exit 1; }
+sleep 3
+adb_e shell uiautomator dump /data/local/tmp/u05.xml >/dev/null 2>&1
+if adb_e shell cat /data/local/tmp/u05.xml 2>/dev/null | grep -q "NOT APPLIED"; then
+    echo "e2e: FAIL — engine reports [NOT APPLIED]" >&2
+    exit 1
+fi
 sleep 16
 L2=$(stat -c %s "$WAV")
 R2=$(rms_db six "$L2" 4)
