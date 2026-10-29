@@ -115,6 +115,9 @@ class MainActivity : ComponentActivity() {
             // impl ignores input gain — see PreampEngine.forceLoudnessEnhancer).
             PreampEngine.forceLoudnessEnhancer = true
         }
+        if (intent?.getStringExtra("self_tone_gain_db") != null) {
+            runCatching { TestTone.selfSessionGainDb = intent.getStringExtra("self_tone_gain_db")!!.toFloat() }
+        }
         if (intent?.getBooleanExtra("play_test_tone", false) == true) {
             TestTone.start()
         }
