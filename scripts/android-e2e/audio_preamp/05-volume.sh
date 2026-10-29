@@ -58,6 +58,8 @@ e2e_screenshot 01-tone-only
 
 # --- leg 1: self-session LE through PreampMath.toMillibels -------------------
 # -0.5 dB (the user's reported threshold: barely-audible-but-audible trim)
+# force-stop first: a resumed activity ignores the new intent extras.
+adb_e shell am force-stop "$PKG"
 adb_e shell am start -n "$PKG/.MainActivity" --ez play_test_tone true --es self_tone_gain_db n0.5 >/dev/null
 sleep 5
 P_05="$(power_db self-05)" || { echo "e2e: FAIL — no power at self -0.5 dB" >&2; exit 1; }
@@ -71,6 +73,7 @@ ok05=$(python3 -c "print(1 if -1.0 <= $D05 <= 1.8 else 0)")
 }
 
 # -6.0 dB
+adb_e shell am force-stop "$PKG"
 adb_e shell am start -n "$PKG/.MainActivity" --ez play_test_tone true --es self_tone_gain_db n6.0 >/dev/null
 sleep 5
 P_6="$(power_db self-6)" || { echo "e2e: FAIL — no power at self -6 dB" >&2; exit 1; }
