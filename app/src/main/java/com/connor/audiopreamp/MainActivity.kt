@@ -115,8 +115,12 @@ class MainActivity : ComponentActivity() {
             // impl ignores input gain — see PreampEngine.forceLoudnessEnhancer).
             PreampEngine.forceLoudnessEnhancer = true
         }
-        if (intent?.getStringExtra("self_tone_gain_db") != null) {
-            runCatching { TestTone.selfSessionGainDb = intent.getStringExtra("self_tone_gain_db")!!.toFloat() }
+        // "n0.5" / "p6.0" — am start --es chokes on values with leading dashes.
+        intent?.getStringExtra("self_tone_gain_db")?.let { v ->
+            val f = runCatching {
+                (if (v.startsWith("n")) "-" + v.substring(1) else v).toFloat()
+            }
+            TestTone.selfSessionGainDb = f.getOrNull()
         }
         if (intent?.getBooleanExtra("play_test_tone", false) == true) {
             TestTone.start()
