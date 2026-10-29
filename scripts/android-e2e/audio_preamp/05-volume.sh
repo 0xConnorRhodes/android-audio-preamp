@@ -42,7 +42,7 @@ EOF
 # --- baseline: preamp OFF + tone playing -------------------------------------
 # play_test_tone: the app's own AudioTrack sine (USAGE_MEDIA) — a real media
 # path player, so the session-0 preamp effect sits in its route.
-adb_e shell am start -n "$PKG/.MainActivity" --ez play_test_tone true >/dev/null
+adb_e shell am start -n "$PKG/.MainActivity" --ez play_test_tone true --ez force_le true >/dev/null
 e2e_wait_text "Audio Preamp" 30
 e2e_wait_text "Off" 15
 sleep 5
