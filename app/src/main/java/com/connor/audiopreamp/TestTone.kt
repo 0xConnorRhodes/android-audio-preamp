@@ -27,7 +27,7 @@ object TestTone {
         if (track != null) return
         thread(name = "test-tone") {
             val buf = ShortArray(SAMPLE_RATE) { i ->
-                (AMPLITUDE * kotlin.math.sin(2.0 * Math.PI * FREQ_HZ * i / SAMPLE_RATE)).toInt()
+                (AMPLITUDE * kotlin.math.sin(2.0 * Math.PI * FREQ_HZ * i / SAMPLE_RATE)).toInt().toShort()
             }
             val t = AudioTrack.Builder()
                 .setAudioAttributes(
