@@ -23,6 +23,8 @@ power_db() {
     adb_e shell dumpsys media.audio_flinger 2>/dev/null > "$E2E_OUT/af-$1.txt"
     python3 - "$E2E_OUT/af-$1.txt" <<'EOF'
 import re, sys, statistics
+# The steady sine logs few 1s buckets (the power log favors changes); take
+# whatever the live thread has — values are extremely stable (see dumps).
 txt = open(sys.argv[1], errors="replace").read()
 for thread in txt.split("Output thread ")[1:]:
     if "Standby: no" not in thread:
@@ -30,8 +32,8 @@ for thread in txt.split("Output thread ")[1:]:
     m = re.search(r"Signal power history \(resolution: 1000\.0 ms\):\n((?:\s*\d+-\d+ \d+:\d+:\d+\.\d+:.*\n)+)", thread)
     if m:
         vals = [float(v) for v in re.findall(r"\[\s*(-?\d+\.?\d*)", m.group(1))]
-        if len(vals) >= 6:
-            print(f"{statistics.median(vals[-8:]):.1f}")
+        if vals:
+            print(f"{statistics.median(vals[-4:]):.1f}")
             sys.exit(0)
 sys.exit(1)
 EOF
