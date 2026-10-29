@@ -1,110 +1,106 @@
 #!/usr/bin/env bash
-# Perceived-volume checks for the preamp scale.
+# Perceived-volume check, measured from the emulator's REAL audio output.
 #
-# Two legs:
+# The scenario drives the product preamp through the actual UI (toggle +
+# steppers) while QEMU's wav audio backend captures everything the AVD
+# plays. Each slider regime gets its own window of captured samples; the
+# RMS must drop by the dialed amount: -6.0 dB at "-6", ~-0.5 dB at "-0.5".
+# This is the assertion that catches a unit bug the UI cannot: v16 showed
+# "active -6.0 dB" while really applying -600 dB (slider*100 — silence).
 #
-#  1. CONVERSION, measured audibly: the app's own test tone attaches a
-#     LoudnessEnhancer to its own session through PreampMath.toMillibels
-#     (the conversion every fleet preamp uses). The mixer's signal-power
-#     history must drop ~0.5 dB at -0.5 and ~6 dB at -6.0. This is the
-#     assertion that catches a unit bug the UI cannot: v16 showed
-#     "active -6.0 dB" while really applying -600 dB.
-#
-#  2. PRODUCT session-0 attach: the preamp effect chain must sit on the
-#     output mix, enabled, with no [NOT APPLIED] flag, at the dialed gain.
-#     (The AVD's session-0 chains process nothing audible — DP and LE both
-#     — so power numbers here come from leg 1; on real devices the DP path
-#     applies audibly, which is the scale the user calibrated.)
+# REQUIREMENT: the emulator must be booted with the wav audio backend, e.g.
+#   QEMU_AUDIO_DRV=wav QEMU_WAV_PATH=/tmp/emuaudio.wav \
+#     emulator -avd forge-test-audio_preamp -no-window -no-boot-anim \
+#       -gpu swiftshader_indirect -no-snapshot-save -port 5674 &
+# (plain `-no-audio` AVDs have no audio path to measure; their AudioFlinger
+# power history is also unreliable — it freezes regardless of stream volume).
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 PKG="${E2E_PKG:?}"
+WAV="${E2E_WAV:-/tmp/emuaudio.wav}"
 
 vol_diag() { echo "[05-volume] $*"; }
 
-adb_e shell "pm clear $PKG" >/dev/null
-adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+[ -p "$WAV" ] || [ -f "$WAV" ] || {
+    echo "e2e: FAIL — $WAV missing; boot the emulator with QEMU_AUDIO_DRV=wav (see header)" >&2
+    exit 1
+}
 
-# --- power measurement -------------------------------------------------------
-# Median of the newest buckets from a live mixer thread's "Signal power
-# history (resolution: 1000.0 ms)" block (values in dB; the steady sine logs
-# few buckets, and they are extremely stable).
-power_db() {
-    adb_e shell dumpsys media.audio_flinger 2>/dev/null > "$E2E_OUT/af-$1.txt"
-    python3 - "$E2E_OUT/af-$1.txt" <<'EOF'
-import re, sys, statistics
-txt = open(sys.argv[1], errors="replace").read()
-for thread in txt.split("Output thread ")[1:]:
-    if "Standby: no" not in thread:
-        continue
-    m = re.search(r"Signal power history \(resolution: 1000\.0 ms\):\n((?:\s*\d+-\d+ \d+:\d+:\d+\.\d+:.*\n)+)", thread)
-    if m:
-        vals = [float(v) for v in re.findall(r"\[\s*(-?\d+\.?\d*)", m.group(1))]
-        if vals:
-            print(f"{statistics.median(vals[-4:]):.1f}")
-            sys.exit(0)
-sys.exit(1)
+# RMS of the LAST <secs> of captured audio before byte offset <pos>
+# (the wav is streaming: 44-byte header, stereo s16le 44.1 kHz = 176400 B/s).
+rms_db() { # TAG POS SECS -> prints absolute dB-ish RMS value
+    python3 - "$WAV" "$2" "$3" <<'EOF'
+import struct, math, sys
+path, pos, secs = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+win = secs * 176400
+with open(path, "rb") as f:
+    f.seek(44 + max(0, pos - 44 - win))
+    d = f.read(win)
+smp = struct.unpack(f"<{len(d)//2}h", d[: len(d)//2*2])
+r = math.sqrt(sum(x*x for x in smp) / len(smp)) if smp else 0.0
+print(r if r > 0 else 0.000001)
 EOF
 }
 
-# --- baseline: tone playing, no gain anywhere --------------------------------
+# --- start: tone playing, preamp OFF -----------------------------------------
+adb_e shell "pm clear $PKG" >/dev/null
+adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 adb_e shell am start -n "$PKG/.MainActivity" --ez play_test_tone true >/dev/null
 e2e_wait_text "Audio Preamp" 30
 e2e_wait_text "Off" 15
-sleep 6
-P_OFF="$(power_db off)" || { echo "e2e: FAIL — no signal power while tone plays" >&2
-    adb_e shell dumpsys audio 2>/dev/null | grep -i "piid" | head -5 >&2
-    exit 1; }
-vol_diag "tone only: ${P_OFF} dB"
+sleep 16   # settle: wav lag + steady regime
+L1=$(stat -c %s "$WAV")
+R1=$(rms_db base "$L1" 4)
+R1b=$(rms_db base "$L1" 4)
+[ "$(python3 -c "print(1 if $R1 > 1 else 0)")" = "1" ] || {
+    echo "e2e: FAIL — captured audio is silent while the tone should play (wav backend producing nothing?)" >&2
+    exit 1
+}
+vol_diag "tone only: rms $R1 (re-read $R1b)"
 e2e_screenshot 01-tone-only
 
-# --- leg 1: self-session LE through PreampMath.toMillibels -------------------
-# -0.5 dB (the user's reported threshold: barely-audible-but-audible trim)
-# force-stop first: a resumed activity ignores the new intent extras.
-adb_e shell am force-stop "$PKG"
-adb_e shell am start -n "$PKG/.MainActivity" --ez play_test_tone true --es self_tone_gain_db n0.5 >/dev/null
-sleep 5
-P_05="$(power_db self-05)" || { echo "e2e: FAIL — no power at self -0.5 dB" >&2; exit 1; }
-D05=$(python3 -c "print(f'{$P_OFF - $P_05:.1f}')")
-vol_diag "self-session -0.5 dB: ${P_05} dB (delta ${D05})"
-e2e_screenshot 02-self-minus-05
-ok05=$(python3 -c "print(1 if -1.0 <= $D05 <= 1.8 else 0)")
-[ "$ok05" = "1" ] || {
-    echo "e2e: FAIL — toMillibels(-0.5) changed power by ${D05} dB (expected ~0.5, window -1.0..1.8); base=$P_OFF got=$P_05" >&2
-    exit 1
-}
-
-# -6.0 dB
-adb_e shell am force-stop "$PKG"
-adb_e shell am start -n "$PKG/.MainActivity" --ez play_test_tone true --es self_tone_gain_db n6.0 >/dev/null
-sleep 5
-P_6="$(power_db self-6)" || { echo "e2e: FAIL — no power at self -6 dB" >&2; exit 1; }
-D6=$(python3 -c "print(f'{$P_OFF - $P_6:.1f}')")
-vol_diag "self-session -6.0 dB: ${P_6} dB (delta ${D6})"
-e2e_screenshot 03-self-minus-6
-ok6=$(python3 -c "print(1 if 4.5 <= $D6 <= 7.5 else 0)")
-[ "$ok6" = "1" ] || {
-    echo "e2e: FAIL — toMillibels(-6.0) changed power by ${D6} dB (expected ~6, window 4.5..7.5); base=$P_OFF got=$P_6" >&2
-    exit 1
-}
-
-# --- leg 2: product session-0 attach ----------------------------------------
-# Tone off; product preamp ON at -0.5 dB via the real UI steppers.
-adb_e shell am start -n "$PKG/.MainActivity" --ez stop_test_tone true >/dev/null
+# --- product preamp ON at -6.0 dB through the real UI -------------------------
 e2e_tap_text "preamp toggle"
 e2e_wait_text "active" 20
-e2e_tap_text "preamp minus"
-e2e_wait_text "-0.5 dB" 10
+for i in $(seq 12); do e2e_tap_text "preamp minus"; sleep 0.2; done
+e2e_wait_text "-6.0 dB" 10
 e2e_wait_text "NOT APPLIED" 5 && { echo "e2e: FAIL — engine reports [NOT APPLIED]" >&2; exit 1; }
-sleep 3
-power_db product >/dev/null 2>&1 || true
-grep -qiE "dynamics|loudness" "$E2E_OUT/af-product.txt" || {
+sleep 16
+L2=$(stat -c %s "$WAV")
+R2=$(rms_db six "$L2" 4)
+D6=$(python3 -c "print(f'{20 * __import__(\"math\").log10($R1 / $R2):.2f}')")
+vol_diag "-6.0 dB setting: rms $R2 (delta ${D6} dB)"
+e2e_screenshot 02-minus-6
+ok6=$(python3 -c "print(1 if 4 <= $D6 <= 8 else 0)")
+[ "$ok6" = "1" ] || {
+    echo "e2e: FAIL — -6.0 dB setting changed captured output by ${D6} dB (expected ~6, window 4..8)" >&2
+    exit 1
+}
+
+# --- -0.5 dB: the user's fine-control threshold --------------------------------
+for i in $(seq 11); do e2e_tap_text "preamp plus"; sleep 0.2; done
+e2e_wait_text "-0.5 dB" 10
+sleep 16
+L3=$(stat -c %s "$WAV")
+R3=$(rms_db half "$L3" 4)
+D05=$(python3 -c "print(f'{20 * __import__(\"math\").log10($R1 / $R3):.2f}')")
+vol_diag "-0.5 dB setting: rms $R3 (delta ${D05} dB)"
+e2e_screenshot 03-minus-05
+ok05=$(python3 -c "print(1 if -1.0 <= $D05 <= 2.0 else 0)")
+[ "$ok05" = "1" ] || {
+    echo "e2e: FAIL — -0.5 dB setting changed captured output by ${D05} dB (expected ~0.5, window -1.0..2.0)" >&2
+    exit 1
+}
+
+# Effect chain must be on the output mix (mechanism check).
+adb_e shell dumpsys media.audio_flinger 2>/dev/null > "$E2E_OUT/af-final.txt"
+grep -qiE "dynamics|loudness" "$E2E_OUT/af-final.txt" || {
     echo "e2e: FAIL — no dynamics/loudness effect on the output mix" >&2
     exit 1
 }
-vol_diag "session-0 chain attached + enabled at -0.5 dB (no [NOT APPLIED])"
-e2e_screenshot 04-product-attached
 
 # Back to safe state.
 e2e_tap_text "preamp toggle"
 e2e_wait_text "Off" 15
-e2e_screenshot 05-off
-vol_diag "PASS — audible deltas: -0.5 dB -> ${D05} dB, -6.0 dB -> ${D6} dB; session-0 attach OK"
+adb_e shell am start -n "$PKG/.MainActivity" --ez stop_test_tone true >/dev/null
+e2e_screenshot 04-off
+vol_diag "PASS — captured-output deltas: -6.0 dB -> ${D6} dB, -0.5 dB -> ${D05} dB"
