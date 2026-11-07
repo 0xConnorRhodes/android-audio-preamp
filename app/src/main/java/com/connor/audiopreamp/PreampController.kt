@@ -9,7 +9,6 @@ import android.os.IBinder
 import com.connor.audiopreamp.telemetry.Telemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,8 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import kotlin.coroutines.resume
@@ -44,6 +41,14 @@ import kotlin.coroutines.resume
  * [rearm] attaches a fresh effect to the now-active thread and only then
  * releases the old one. Everything reports to telemetry so failures
  * reproducible only on the phone leave evidence.
+ *
+ * Concurrency contract (the BT-switch silence bug): ALL local-host engine
+ * create/swap/release goes through [LocalHost]'s internal mutex, and the
+ * route-change re-arm is debounced by [DebouncedTask] whose schedule step is
+ * atomic. Apply/rearm/deactivate used to race; two concurrent swaps both
+ * started from the same old engine and one fresh engine leaked while still
+ * attached at -22 dB — media passed two effects in series (-44 dB) and went
+ * silent while health readback looked perfect.
  */
 object PreampController {
 
@@ -84,26 +89,22 @@ object PreampController {
     /** Token handed to the Shizuku watchdog; its death == our process death. */
     private val heartbeat = Binder()
 
-    private var localEngine: PreampEngine? = null
-    private var localFailed = false
-    private var localError: String = ""
-
     private var connecting = false
     private val waiters = mutableListOf<(IPreampService?) -> Unit>()
 
     /** A hung Shizuku bind must never wedge the controller. */
     private val connectTimeoutMs = 8_000L
 
-    private var rearmJob: Job? = null
+    /** In-app engine slot: serializes apply/swapIn/reset/disable. */
+    private val localHost = LocalHost { PreampEngine.create() }
+
+    /** Route churn produces bursts of device callbacks; re-arm once, 1.5 s
+     *  after the burst settles. Scheduling is atomic — two callbacks racing
+     *  must not produce two rearms (see [DebouncedTask]). */
+    private val rearmScheduler = DebouncedTask(scope, 1500) { reason -> rearm(reason) }
+
     private var lastApplyKey: String? = null
     private var dumpedThisActivation = false
-
-    /** Serializes engine creation — activate() and the UI refresh loop can
-     *  both call apply(); without this, two engines get attached to session 0
-     *  concurrently and one leaks (double gain; telemetry caught it doing
-     *  exactly that: engine_created LoudnessEnhancer + DynamicsProcessing
-     *  30 ms apart). */
-    private val applyMutex = Mutex()
 
     fun init(context: Context) {
         if (args != null) return // re-registering would duplicate callbacks
@@ -139,7 +140,7 @@ object PreampController {
             it.copy(shizukuRunning = running, permission = running && permissionGranted())
         }
         val gain = wantedGainDb ?: return
-        if (localEngine != null || bound != null) {
+        if (localHost.peek() != null || bound != null) {
             // Engine alive — but the death watchdog may still be unarmed
             // (e.g. permission just granted, Shizuku just came up).
             if (gain < 0 && bound == null && permissionGranted()) armWatchdog(gain)
@@ -162,11 +163,7 @@ object PreampController {
             mapOf("gain_db" to gainDb, "force_shizuku" to forceShizukuHost),
         )
         scope.launch {
-            if (forceShizukuHost) {
-                localEngine?.let { runCatching { it.release() } }
-                localEngine = null
-                localFailed = true // stay off the local path while forced
-            }
+            if (forceShizukuHost) localHost.disableForShizuku()
             apply(gainDb)
         }
     }
@@ -194,9 +191,7 @@ object PreampController {
         dumpedThisActivation = false
         restoreHdCodecPref()
         scope.launch {
-            localEngine?.let { runCatching { it.release() } }
-            localEngine = null
-            localFailed = false // allow the in-app host to try again next time
+            localHost.reset()
             bound?.let { runCatching { it.clear() } }
             unbind()
             _state.update { it.copy(engine = "", effect = "", watchdog = false, effectApplied = null) }
@@ -204,45 +199,42 @@ object PreampController {
     }
 
     suspend fun apply(gainDb: Float) {
-      applyMutex.withLock {
         wantedGainDb = gainDb
 
-        // Host 1: our own process.
-        if (!forceShizuku) {
-            val existing = localEngine
-            if (existing != null) {
-                runCatching { existing.setGain(gainDb) }
-                setLocalState(existing, gainDb)
-                return@withLock
-            }
-            if (!localFailed) {
-                try {
-                    val e = PreampEngine.create()
-                    e.setGain(gainDb)
-                    localEngine = e
-                    Telemetry.event("engine_created", mapOf("host" to "local", "engine" to e.describe))
-                    setLocalState(e, gainDb)
-                    return@withLock
-                } catch (ex: Exception) {
-                    localFailed = true
-                    localError = ex.message ?: ex.javaClass.simpleName
+        // Host 1: our own process. LocalHost serializes engine create/swap
+        // against rearm() and deactivate() — without that, concurrent swaps
+        // orphan engines on session 0 (the BT-switch silence bug).
+        when (val r = localHost.apply(gainDb, forceShizuku)) {
+            is LocalHost.Outcome.Ok -> {
+                if (r.created) {
                     Telemetry.event(
-                        "engine_error",
-                        mapOf("host" to "local", "error" to localError),
+                        "engine_created",
+                        mapOf(
+                            "host" to "local",
+                            "engine" to r.engine.describe,
+                            "engines_live" to PreampEngine.liveCount,
+                        ),
                     )
                 }
+                setLocalState(r.engine, gainDb)
+                return
             }
+            is LocalHost.Outcome.Error -> {
+                Telemetry.event("engine_error", mapOf("host" to "local", "error" to r.error))
+            }
+            LocalHost.Outcome.Skipped -> {}
         }
 
         // Host 2: Shizuku UserService (shell uid).
         val svc = connect()
         if (svc == null) {
             _state.update { it.copy(engine = "", effectApplied = null) }
-            return@withLock
+            return
         }
         runCatching { svc.setGain(gainDb) }
         val status = runCatching { svc.status() }.getOrDefault("")
         val applied = runCatching { svc.effectHealthy(gainDb) }.getOrNull()
+        val localError = localHost.lastError
         val shown = if (status.startsWith("error") && localError.isNotEmpty() && !forceShizuku) {
             "$status (in-app attach also failed: $localError)"
         } else {
@@ -265,17 +257,18 @@ object PreampController {
                     "gain_db" to gainDb,
                     "status" to status,
                     "applied" to applied,
+                    "engines_live" to PreampEngine.liveCount,
                     "routes" to appContext?.let { AudioRoutes.snapshot(it) },
                 ),
             )
         }
-      }
-      // Outside the mutex: armWatchdog/maybeDumpAf bind the UserService,
-      // which can suspend for a long time on a bad bind — a hung bind inside
-      // the lock froze every later apply ("Connecting…" forever).
-      armWatchdog(gainDb)
-      maybeDumpAf()
-      checkHdBypass()
+        // Outside any lock: armWatchdog/maybeDumpAf bind the UserService,
+        // which can suspend for a long time on a bad bind — a hung bind while
+        // holding the engine mutex froze every later apply
+        // ("Connecting…" forever).
+        armWatchdog(gainDb)
+        maybeDumpAf()
+        checkHdBypass()
     }
 
     /** One AudioFlinger excerpt per activation (not per slider move): the
@@ -304,7 +297,7 @@ object PreampController {
         }
     }
 
-    private fun setLocalState(engine: PreampEngine, gainDb: Float) {
+    private fun setLocalState(engine: PreampEffect, gainDb: Float) {
         val applied = engine.applied(gainDb)
         _state.update { st ->
             st.copy(
@@ -321,6 +314,7 @@ object PreampController {
                 mapOf(
                     "host" to "local",
                     "gain_db" to gainDb,
+                    "engines_live" to PreampEngine.liveCount,
                     "health" to engine.health(),
                     "routes" to appContext?.let { AudioRoutes.snapshot(it) },
                 ),
@@ -332,53 +326,62 @@ object PreampController {
 
     /**
      * Debounced re-arm: attach a fresh effect to the current active output
-     * thread, then release the old one (see [PreampEngine.swapIn]).
+     * thread, then release the old one (see [LocalHost.swapIn]). Scheduling
+     * is atomic ([DebouncedTask]) — the phone fires device callbacks in
+     * pairs µs apart and the old cancel+launch race produced two concurrent
+     * rearms, which is how an engine leaked onto session 0 unnoticed.
      */
     private fun scheduleRearm(reason: String) {
-        rearmJob?.cancel()
-        rearmJob = scope.launch {
-            delay(1500) // route churn settles (BT connects burst callbacks)
-            rearm(reason)
-        }
+        rearmScheduler.schedule(reason)
     }
 
     private suspend fun rearm(reason: String) {
         val gainDb = wantedGainDb ?: return
-        val engine = localEngine
-        if (engine != null) {
-            try {
-                localEngine = PreampEngine.swapIn(engine, gainDb)
+        val hadLocal = localHost.peek() != null
+        try {
+            val fresh = localHost.swapIn(gainDb)
+            if (fresh != null) {
+                val live = PreampEngine.liveCount
                 Telemetry.event(
                     "rearm",
                     mapOf(
                         "reason" to reason, "host" to "local",
-                        "health" to localEngine?.health(),
+                        "engines_live" to live,
+                        "health" to fresh.health(),
                     ),
                 )
-                setLocalState(localEngine!!, gainDb)
-            } catch (ex: Exception) {
-                // Fresh attach failed — the old engine is still live; keep it.
-                Telemetry.event(
-                    "rearm_failed",
-                    mapOf(
-                        "reason" to reason, "host" to "local",
-                        "error" to (ex.message ?: ex.javaClass.simpleName),
-                        "health" to engine.health(),
-                    ),
-                )
+                if (live > 1) {
+                    // An engine beyond the slot's own is attached somewhere
+                    // and we lost the reference — double attenuation, the
+                    // silence bug. Scream so the next dump pins it down.
+                    Telemetry.event("engine_leak", mapOf("live" to live, "reason" to reason))
+                }
+                setLocalState(fresh, gainDb)
             }
+        } catch (ex: Exception) {
+            // Fresh attach failed — the old engine is still live; keep it.
+            Telemetry.event(
+                "rearm_failed",
+                mapOf(
+                    "reason" to reason, "host" to "local",
+                    "error" to (ex.message ?: ex.javaClass.simpleName),
+                    "health" to localHost.peek()?.health(),
+                ),
+            )
         }
-        val svc = bound
-        if (svc != null && engine == null) {
-            val ok = runCatching { svc.rearm(gainDb); true }.getOrDefault(false)
-            val status = runCatching { svc.status() }.getOrDefault("")
-            Telemetry.event("rearm", mapOf("reason" to reason, "host" to "shizuku", "ok" to ok, "status" to status))
-            _state.update {
-                it.copy(
-                    engine = if (status.startsWith("active")) "shizuku" else "",
-                    effect = status,
-                    effectApplied = if (status.startsWith("active")) runCatching { svc.effectHealthy(gainDb) }.getOrNull() else null,
-                )
+        if (!hadLocal) {
+            val svc = bound
+            if (svc != null) {
+                val ok = runCatching { svc.rearm(gainDb); true }.getOrDefault(false)
+                val status = runCatching { svc.status() }.getOrDefault("")
+                Telemetry.event("rearm", mapOf("reason" to reason, "host" to "shizuku", "ok" to ok, "status" to status))
+                _state.update {
+                    it.copy(
+                        engine = if (status.startsWith("active")) "shizuku" else "",
+                        effect = status,
+                        effectApplied = if (status.startsWith("active")) runCatching { svc.effectHealthy(gainDb) }.getOrNull() else null,
+                    )
+                }
             }
         }
         dumpAf(reason)
@@ -404,7 +407,7 @@ object PreampController {
         removed: List<Map<String, Any?>>,
     ) {
         val ctx = appContext
-        val health = localEngine?.health()
+        val health = localHost.peek()?.health()
         Telemetry.event(
             "route_change",
             mapOf(

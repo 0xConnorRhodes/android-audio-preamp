@@ -25,6 +25,12 @@ class PreampUserService : IPreampService.Stub() {
     private var gainDb: Float = 0f
     private var watched: IBinder? = null
 
+    /** Binder calls can arrive on multiple binder threads (the client calls
+     *  setGain/rearm from different coroutines); serialize engine mutation so
+     *  a setGain racing a rearm can't orphan an effect on session 0 — same
+     *  failure shape as the app-process engine race (BT-switch silence). */
+    private val engineLock = Any()
+
     private val deathRecipient = IBinder.DeathRecipient {
         val g = gainDb
         if (g < 0) {
@@ -46,14 +52,16 @@ class PreampUserService : IPreampService.Stub() {
 
     override fun setGain(gainDb: Float) {
         this.gainDb = gainDb
-        try {
-            if (engine == null) engine = PreampEngine.create()
-            engine!!.setGain(gainDb)
-            lastError = null
-        } catch (e: Exception) {
-            lastError = e.message ?: e.javaClass.simpleName
-            runCatching { engine?.release() }
-            engine = null
+        synchronized(engineLock) {
+            try {
+                if (engine == null) engine = PreampEngine.create()
+                engine!!.setGain(gainDb)
+                lastError = null
+            } catch (e: Exception) {
+                lastError = e.message ?: e.javaClass.simpleName
+                runCatching { engine?.release() }
+                engine = null
+            }
         }
     }
 
@@ -61,20 +69,22 @@ class PreampUserService : IPreampService.Stub() {
      *  only after the new one is armed (no gap back to full volume). */
     override fun rearm(gainDb: Float) {
         this.gainDb = gainDb
-        val old = engine
-        try {
-            engine = PreampEngine.swapIn(old, gainDb)
-            lastError = null
-        } catch (e: Exception) {
-            // Attach failed: old (if any) is still live and attenuating —
-            // keep it, just record the failure.
-            if (old != null) engine = old
-            lastError = "rearm: " + (e.message ?: e.javaClass.simpleName)
+        synchronized(engineLock) {
+            val old = engine
+            try {
+                engine = PreampEngine.swapIn(old, gainDb)
+                lastError = null
+            } catch (e: Exception) {
+                // Attach failed: old (if any) is still live and attenuating —
+                // keep it, just record the failure.
+                if (old != null) engine = old
+                lastError = "rearm: " + (e.message ?: e.javaClass.simpleName)
+            }
         }
     }
 
     override fun effectHealthy(gainDb: Float): Boolean {
-        val e = engine ?: return false
+        val e = synchronized(engineLock) { engine } ?: return false
         return e.applied(gainDb)
     }
 
@@ -100,7 +110,10 @@ class PreampUserService : IPreampService.Stub() {
                     "grep -iE 'piid|usage|content.type|state|device|codec|attributes' | head -c 6000; " +
                     "echo; echo '===== thread summary ====='; " +
                     "dumpsys media.audio_flinger 2>/dev/null | " +
-                    "grep -E 'Output thread|Input thread|I/O handle|Output devices|Effect Chains|of which|AudioStreamOut.*flags|Session State|session.*cnt' | head -c 8000)"
+                    "grep -E 'Output thread|Input thread|I/O handle|Output devices|Effect Chains|of which|AudioStreamOut.*flags|Session State|session.*cnt' | head -c 8000; " +
+                    "echo; echo '===== effect chains detail ====='; " +
+                    "dumpsys media.audio_flinger 2>/dev/null | " +
+                    "grep -A4 'Effect Chains' | head -c 6000)"
             val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
             val text = p.inputStream.bufferedReader().use { it.readText() }
             p.waitFor()
@@ -140,15 +153,17 @@ class PreampUserService : IPreampService.Stub() {
     }
 
     override fun clear() {
-        runCatching { engine?.release() }
-        engine = null
-        lastError = null
+        synchronized(engineLock) {
+            runCatching { engine?.release() }
+            engine = null
+            lastError = null
+        }
         watched?.let { runCatching { it.unlinkToDeath(deathRecipient, 0) } }
         watched = null
     }
 
     override fun status(): String {
-        val e = engine
+        val (e, err) = synchronized(engineLock) { engine to lastError }
         val watch = if (watched != null) " +watchdog" else ""
         val health = when {
             e == null -> ""
@@ -156,7 +171,7 @@ class PreampUserService : IPreampService.Stub() {
             else -> " [NOT APPLIED]"
         }
         return when {
-            lastError != null -> "error: $lastError$watch"
+            err != null -> "error: $err$watch"
             e != null -> "active ${gainDb} dB (${e.describe}, uid ${android.os.Process.myUid()}, Shizuku)$health$watch"
             else -> "watchdog${if (gainDb < 0) "" else " (gain >= 0)"}$watch"
         }

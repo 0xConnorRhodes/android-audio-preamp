@@ -4,6 +4,19 @@ import android.media.audiofx.AudioEffect
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.LoudnessEnhancer
 import android.os.Build
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Engine seam so concurrency tests can run without real AudioEffects.
+ */
+interface PreampEffect {
+    val describe: String
+    fun setGain(gainDb: Float)
+    fun health(): Map<String, Any?>
+    fun applied(wantedDb: Float): Boolean
+    fun release()
+}
 
 /**
  * One global-preamp engine: an AudioEffect attached to session 0 (the global
@@ -31,14 +44,21 @@ class PreampEngine private constructor(
     private val effect: AudioEffect,
     private val setGainDb: (Float) -> Unit,
     private val readGainDb: (() -> Float?)?,
-    val describe: String,
-) {
+    override val describe: String,
+) : PreampEffect {
+
+    private val released = AtomicBoolean(false)
+
+    init {
+        LIVE.incrementAndGet()
+    }
+
     /**
      * Framework-side truth. `enabled` = the effect chain is active;
      * `hasControl` = this instance owns the parameters (another client may
      * have stolen priority); `gain_db` = actual applied input gain.
      */
-    fun health(): Map<String, Any?> = runCatching {
+    override fun health(): Map<String, Any?> = runCatching {
         mapOf(
             "engine" to describe,
             "enabled" to effect.enabled,
@@ -50,20 +70,29 @@ class PreampEngine private constructor(
     }
 
     /** True when the engine is enabled, in control, and at [wantedDb]. */
-    fun applied(wantedDb: Float): Boolean {
+    override fun applied(wantedDb: Float): Boolean {
         val h = health()
         if (h["enabled"] != true || h["hasControl"] != true) return false
         val g = h["gain_db"] as? Float ?: return false
         return kotlin.math.abs(g - wantedDb) < 0.05f
     }
 
-    fun setGain(gainDb: Float) = setGainDb(gainDb)
-    fun release() {
+    override fun setGain(gainDb: Float) = setGainDb(gainDb)
+    override fun release() {
+        if (!released.compareAndSet(false, true)) return
         runCatching { effect.release() }
+        LIVE.decrementAndGet()
     }
 
     companion object {
         @Volatile var forceLoudnessEnhancer: Boolean = false
+
+        /** Engines constructed but not yet released, in THIS process. More
+         *  than one while a host is active means an engine leaked — exactly
+         *  the "BT switch → silence" bug (two -22 dB effects in series).
+         *  Reported with every rearm/apply telemetry event. */
+        private val LIVE = AtomicInteger()
+        val liveCount: Int get() = LIVE.get()
 
         fun create(): PreampEngine {
             var first: Exception? = null
