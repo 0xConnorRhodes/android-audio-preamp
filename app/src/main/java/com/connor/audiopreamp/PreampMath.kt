@@ -17,7 +17,7 @@ object PreampMath {
      *  input gain takes dB directly — never feed toMillibels() output into
      *  setInputGainAllChannelsTo or the AIDL setGain: doing exactly that in
      *  v16 attenuated by 100x (slider -0.5 → -50 dB, -2 → silence).
-     *  The rest of the fleet (podcasts2, audiobook_player, movie_player)
+     *  The rest of the fleet (podcasts, audiobook_player, movie_player)
      *  uses this same true-dB convention: 1 slider unit = 1 dB. */
     fun toMillibels(db: Float): Int = Math.round(db * 1000f)
 
