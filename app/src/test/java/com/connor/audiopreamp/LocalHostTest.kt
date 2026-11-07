@@ -24,16 +24,16 @@ class LocalHostTest {
 
     private class FakeEngine : PreampEffect {
         override val describe = "Fake"
-        var gain = 0f
+        var dialedGain = 0f
         var released = false
         override fun setGain(gainDb: Float) {
-            gain = gainDb
+            dialedGain = gainDb
         }
         override fun health(): Map<String, Any?> =
-            mapOf("engine" to describe, "enabled" to true, "hasControl" to true, "gain_db" to gain)
+            mapOf("engine" to describe, "enabled" to true, "hasControl" to true, "gain_db" to dialedGain)
 
         override fun applied(wantedDb: Float): Boolean =
-            !released && kotlin.math.abs(gain - wantedDb) < 0.05f
+            !released && kotlin.math.abs(dialedGain - wantedDb) < 0.05f
 
         override fun release() {
             released = true
@@ -71,7 +71,7 @@ class LocalHostTest {
         r2 as LocalHost.Outcome.Ok
         assertFalse(r2.created)
         assertEquals(1, f.live().size)
-        assertEquals(-6f, f.live()[0].gain)
+        assertEquals(-6f, f.live()[0].dialedGain)
     }
 
     @Test
