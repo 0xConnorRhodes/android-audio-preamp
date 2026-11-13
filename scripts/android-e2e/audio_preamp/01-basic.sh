@@ -52,7 +52,7 @@ e2e_wait_text "in-app" 10
 e2e_screenshot 03-enabled-inapp
 
 # Folded phone AVD, then the Pixel 9 Pro Fold inner size, including a
-# fold/unfold cycle. The catcher line is on this screen.
+# fold/unfold cycle. The enabled preamp screen must stay below the status bar.
 e2e_posture_shots "04-posture" "$PKG/.MainActivity" "in-app"
 
 # Disable again.

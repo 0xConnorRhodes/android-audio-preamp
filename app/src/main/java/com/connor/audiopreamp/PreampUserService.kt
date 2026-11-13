@@ -89,15 +89,6 @@ class PreampUserService : IPreampService.Stub() {
     }
 
     override fun dumpAf(): String {
-        // Stamp the dump with the service's build. The app compares it with
-        // its own SOURCE_HASH: Shizuku keeps a RUNNING service process when
-        // the version constant is unchanged, so a stale shell-uid process
-        // can serve dumps from an older APK's pipeline — that is how the
-        // v21 players-table change never reached the Pixel (125/125
-        // no_usage_evidence at 13:48Z with zero parse failures). A stale
-        // service must be visible in one telemetry event, not inferred.
-        // The line is ignored by every parser (2 tokens; not a track row).
-        val stamp = "# preamp-svc ${BuildConfig.SOURCE_HASH}\n"
         // Three sections:
         //  1. full thread dump with per-thread noise RANGE-deleted (sed):
         //     signal-power histories and Local log: track histories run to
@@ -112,14 +103,11 @@ class PreampUserService : IPreampService.Stub() {
         runCatching {
             val cmd =
                 "(dumpsys media.audio_flinger 2>/dev/null | " +
-                    "awk '/^(Output|Input) thread/{keep=1} " +
-                    "/Local log:/{keep=0} keep' | " +
+                    "sed -E '/Signal power history|Local log:/,/(Output|Input) thread/d' | " +
                     "grep -vE 'removeTrack_l|threadLoop_standby|ExtendedTimestamp|FastMixer|monoPipe|BOOTTIME offset|Command\\{|Reply\\{|AT::|CFG_EVENT' | head -c 120000; " +
                     "echo; echo '===== dumpsys audio players ====='; " +
                     "dumpsys audio 2>/dev/null | " +
-                    "grep -E ' new player ' | tail -c 4000; " +
-                    "dumpsys audio 2>/dev/null | " +
-                    "grep -E 'AudioPlaybackConfiguration piid:' | tail -c 10000; " +
+                    "grep -iE 'piid|usage|content.type|state|device|codec|attributes' | head -c 6000; " +
                     "echo; echo '===== thread summary ====='; " +
                     "dumpsys media.audio_flinger 2>/dev/null | " +
                     "grep -E 'Output thread|Input thread|I/O handle|Output devices|Effect Chains|of which|AudioStreamOut.*flags|Session State|session.*cnt' | head -c 8000; " +
@@ -129,7 +117,7 @@ class PreampUserService : IPreampService.Stub() {
             val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
             val text = p.inputStream.bufferedReader().use { it.readText() }
             p.waitFor()
-            return stamp + text
+            return text
         }.onFailure { Log.w("PreampWatchdog", "dumpAf failed: $it") }
         return ""
     }
@@ -137,9 +125,7 @@ class PreampUserService : IPreampService.Stub() {
     /** Run `sh -c <cmd>` as shell uid. Output capped. */
     override fun runCmd(cmd: String): String = runCatching {
         val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
-        // 64 KB: `pm list packages -U` is the uid→package map for catcher
-        // telemetry. The old 16 KB cap truncated it mid-alphabet.
-        val text = p.inputStream.bufferedReader().use { it.readText() }.take(65536)
+        val text = p.inputStream.bufferedReader().use { it.readText() }.take(16384)
         p.waitFor()
         text
     }.getOrElse { "error: ${it.message}" }

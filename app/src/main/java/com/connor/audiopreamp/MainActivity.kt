@@ -24,9 +24,6 @@ import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
 
-    /** Scratch catch-engine holder (see catch_session extra). */
-    private var scratchCatchEngine: PreampEffect? = null
-
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
         lifecycleScope.launch { PreampController.refresh() }
     }
@@ -102,13 +99,6 @@ class MainActivity : ComponentActivity() {
                     onRequestPermission = {
                         runCatching { Shizuku.requestPermission(0) }
                     },
-                    onOpenShizuku = {
-                        runCatching {
-                            startActivity(
-                                packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api"),
-                            )
-                        }
-                    },
                 )
             }
         }
@@ -133,18 +123,6 @@ class MainActivity : ComponentActivity() {
             TestTone.selfSessionGainDb = f.getOrNull()
         }
         if (intent?.getBooleanExtra("play_test_tone", false) == true) {
-            // Playback shape extras (tone_usage/tone_content/tone_perf/tone_src)
-            // let scenarios play a Google-reply-shaped track (or real TTS
-            // speech) instead of the default media/music one.
-            val usage = intent.getStringExtra("tone_usage")
-            val content = intent.getStringExtra("tone_content")
-            val perf = intent.getStringExtra("tone_perf")
-            val src = intent.getStringExtra("tone_src")
-            if (usage != null || content != null || perf != null || src != null) {
-                TestTone.appContext = applicationContext
-                TestTone.configure(usage, content, perf, src)
-                TestTone.stop()
-            }
             TestTone.start()
         }
         if (intent?.getBooleanExtra("stop_test_tone", false) == true) {
@@ -154,32 +132,9 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("safety_test_pause", false) == true) {
             PreampController.pauseMediaNow(this, "test")
         }
-        // Scratch probe: per-session catcher on a foreign session id — via
-        // the SHIPPING engine path (DynamicsProcessing), not the old
-        // LoudnessEnhancer experiment, so e2e validates the real mechanism.
-        intent?.getStringExtra("catch_session")?.toIntOrNull()?.let { sid ->
-            intent?.getStringExtra("catch_gain_db")?.let { v ->
-                val f = runCatching {
-                    (if (v.startsWith("n")) "-" + v.substring(1) else v).toFloat()
-                }
-                scratchCatchEngine?.let { old -> runCatching { old.release() } }
-                val e = PreampEngine.create(sid)
-                e.setGain(f.getOrDefault(-6f))
-                scratchCatchEngine = e
-            }
-        }
         // e2e: die UNGRACEFULLY (SIGKILL self — no handlers, no onDestroy).
         if (intent?.getBooleanExtra("safety_test_kill", false) == true) {
             android.os.Process.killProcess(android.os.Process.myPid())
-        }
-        // e2e/debug: force the session-catcher coverage decision.
-        intent?.getStringExtra("catcher_coverage")?.let { v ->
-            PreampController.catcherCoverageOverride = v.ifBlank { null }
-            PreampController.sessionCatcherOverride = when (v) {
-                "uncovered" -> true
-                "covered" -> false
-                else -> null
-            }
         }
     }
 

@@ -42,7 +42,6 @@ fun PreampScreen(
     onEnabledChange: (Boolean) -> Unit,
     onReset: () -> Unit,
     onRequestPermission: () -> Unit,
-    onOpenShizuku: () -> Unit = {},
 ) {
     Surface(Modifier.fillMaxSize()) {
         Column(
@@ -74,43 +73,6 @@ fun PreampScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
-            // Voice-catcher liveness — v19 shipped this state invisible: the
-            // catcher silently no-ops without Shizuku, and the one platform
-            // that needs it (the Pixel) had Shizuku down at test time.
-            if (enabled) {
-                val catcher = catcherLine(state)
-                Text(
-                    catcher.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (catcher.needsAttention) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.semantics { contentDescription = "preamp catcher status" },
-                )
-                if (catcher.needsAttention && state.shizukuRunning.not()) {
-                    OutlinedButton(onClick = onOpenShizuku) {
-                        Text("Open Shizuku")
-                    }
-                }
-                val voice = voicePathLine(state.voicePath)
-                if (voice != null) {
-                    Text(
-                        voice.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (voice.needsAttention) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.semantics {
-                            contentDescription = "preamp voice path"
-                        },
-                    )
-                }
-            }
 
             // Grant button when Shizuku is needed: no engine yet (fallback
             // host required) OR attenuating (death watchdog required).
@@ -189,45 +151,4 @@ internal fun statusLine(state: PreampController.State, enabled: Boolean, gainDb:
     !state.shizukuRunning -> "No engine in-app; Shizuku is not running"
     !state.permission -> "No engine in-app; waiting for Shizuku permission…"
     else -> "Connecting…"
-}
-
-internal data class CatcherLine(val text: String, val needsAttention: Boolean)
-
-/** Null when we have not tried the AAudio switch yet. */
-internal fun voicePathLine(voicePath: String): CatcherLine? = when (voicePath) {
-    "forced" -> CatcherLine(
-        "Voice replies: direct playback off while preamp is on",
-        false,
-    )
-    "denied" -> CatcherLine(
-        "Voice replies stay on a direct path — couldn't turn it off (still loud)",
-        true,
-    )
-    else -> null
-}
-
-internal fun catcherLine(state: PreampController.State): CatcherLine = when (state.catcher) {
-    "off", "" -> CatcherLine("Voice catcher off", false)
-    "unbound" -> CatcherLine(
-        "Voice catcher idle — needs Shizuku (voice replies will be loud)",
-        true,
-    )
-    "dump_empty" -> CatcherLine("Voice catcher: audio service dump empty", true)
-    "parse_failed" -> CatcherLine("Voice catcher: audio service dump unreadable", true)
-    "pending_probe" -> CatcherLine("Voice catcher: waiting for first probe…", false)
-    else ->
-        if (state.catcher.startsWith("stale_service")) {
-            CatcherLine(
-                "Voice catcher: stale service build — force-stop Audio Preamp, reopen, retry",
-                true,
-            )
-        } else if (state.catcher.startsWith("on:")) {
-            val n = state.catcher.removePrefix("on:")
-            CatcherLine(
-                if (n == "0") "Voice catcher: on, watching playback" else "Voice catcher: on, $n caught",
-                false,
-            )
-        } else {
-            CatcherLine("Voice catcher: ${state.catcher}", false)
-        }
 }

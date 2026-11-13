@@ -4,11 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
-import android.media.AudioManager
 import android.os.Binder
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import com.connor.audiopreamp.telemetry.Telemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,11 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import kotlin.coroutines.resume
@@ -77,13 +71,6 @@ object PreampController {
         /** We flipped the device's HD-codec preference off so the preamp
          *  can apply (restored when the preamp stops). */
         val hdDowngraded: Boolean = false,
-        /** Voice-catcher liveness: "off" / "unbound" (Shizuku down),
-         *  "pending_probe", "on:N", "dump_empty", "parse_failed". */
-        val catcher: String = "off",
-        /** AAudio mmap policy while the preamp is on: "" unknown,
-         *  "forced" (direct playback off, readback confirmed),
-         *  "denied" (setprop did not stick — replies stay loud). */
-        val voicePath: String = "",
     )
 
     private val _state = MutableStateFlow(State())
@@ -111,147 +98,6 @@ object PreampController {
     /** In-app engine slot: serializes apply/swapIn/reset/disable. */
     private val localHost = LocalHost { PreampEngine.create() }
 
-    /** Per-session catcher for playback the session-0 engine misses (the
-     *  Google-reply class: media speech on output threads without the
-     *  session-0 chain). Inactive while Shizuku is down — the coverage
-     *  decision needs dumpsys (shell uid); without evidence we keep
-     *  yesterday's behavior instead of risking doubled attenuation. */
-    private val catcherExecutor =
-        java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-            Thread(r, "preamp-catcher")
-        }
-    private val catcherScope = CoroutineScope(
-        SupervisorJob() + catcherExecutor.asCoroutineDispatcher(),
-    )
-    private val sessionCatcher = PreampSessionCatcher(
-        catcherScope,
-        engineFactory = { session -> PreampEngine.create(session) },
-        probe = {
-            val svc = bound ?: return@PreampSessionCatcher null
-            val dump = runCatching { svc.dumpAf() }.getOrNull().orEmpty()
-            if (dump.isEmpty()) {
-                catcherProbeFailed("dump_empty")
-                return@PreampSessionCatcher null
-            }
-            svcBuild = Regex("# preamp-svc (\\S+)").find(dump)?.groupValues?.get(1) ?: ""
-            val stale = svcBuild != BuildConfig.SOURCE_HASH
-            if (stale && probeFailReport.maySend(System.currentTimeMillis())) {
-                Telemetry.event(
-                    "catcher_probe_failed",
-                    mapOf(
-                        "reason" to "svc_stale",
-                        "svc_build" to svcBuild,
-                        "app_build" to BuildConfig.SOURCE_HASH,
-                    ),
-                )
-            }
-            val coverage = AudioFlingerCoverage.parse(dump)
-            val players = AudioFlingerCoverage.PlayerEvents.parsePlayers(dump)
-            val usages = AudioFlingerCoverage.PlayerEvents.parse(dump)
-            if (coverage == null) {
-                catcherProbeFailed("parse_failed")
-                return@PreampSessionCatcher null
-            }
-            catcherProbeHealth = "ok"
-            pushCatcherState()
-            PreampSessionCatcher.ProbeData(
-                coverage = coverage,
-                usages = usages,
-                unparsedTrackRows = coverage.unparsedTrackRows,
-                svcStale = svcBuild != BuildConfig.SOURCE_HASH,
-                players = players,
-                packages = refreshPackages(svc),
-            )
-        },
-        report = { type, payload -> Telemetry.event(type, payload) },
-    )
-    private val playbackCallback = CatcherPlaybackCallback { sessionCatcher.poke() }
-
-    /** Why the catcher's last sweep had no probe data: "unbound" (Shizuku
-     *  service down), "dump_empty", "parse_failed" — or "ok". The reason
-     *  string is what activate/rearm telemetry and the UI show, so a v19
-     *  style silent no-op (catcher never ran; nobody knew) can't repeat. */
-    @Volatile private var catcherProbeHealth: String? = null
-    @Volatile private var catcherProbeHealthAt: Long = 0L
-
-    /** Build identity reported by the running Shizuku service (first line
-     *  of every dumpAf dump). "" = pre-stamp service (v21 or older).
-     *  != BuildConfig.SOURCE_HASH => the shell process is an older APK's
-     *  code and its dump pipeline is not the one this app shipped. */
-    @Volatile private var svcBuild: String = ""
-
-    /** uid → package, refreshed at most every 10 minutes. */
-    private var packageByUid: Map<Int, String> = emptyMap()
-    private var packagesAt: Long = 0L
-
-    private val voiceLock = Mutex()
-    /** Bumped on every activate so a late deactivate cannot restore the
-     *  policy out from under a newer one. */
-    private var activation: Int = 0
-    /** Activation id whose setprop already completed. */
-    private var voiceAppliedFor: Int = -1
-
-    private suspend fun refreshPackages(svc: IPreampService): Map<Int, String> {
-        val now = System.currentTimeMillis()
-        if (packageByUid.isNotEmpty() && now - packagesAt < 10 * 60_000L) return packageByUid
-        val text = runCatching { svc.runCmd("pm list packages -U") }.getOrNull().orEmpty()
-        val parsed = AudioFlingerCoverage.PackageUids.parse(text)
-        if (parsed.isNotEmpty()) {
-            packageByUid = parsed
-            packagesAt = now
-        }
-        return packageByUid
-    }
-
-    private fun catcherProbeFailed(reason: String) {
-        catcherProbeHealth = reason
-        catcherProbeHealthAt = System.currentTimeMillis()
-        pushCatcherState()
-        // Rate-limited evidence: the v19 phone test produced ZERO catcher
-        // events because the probe silently returned null (Shizuku down).
-        if (probeFailReport.maySend(System.currentTimeMillis())) {
-            Telemetry.event(
-                "catcher_probe_failed",
-                mapOf(
-                    "reason" to reason,
-                    "preamp_active" to (wantedGainDb != null),
-                ),
-            )
-        }
-    }
-
-    /** min-interval gate for catcher_probe_failed. */
-    private val probeFailReport = RateLimitedReport(30_000L)
-
-    /** Plain wall-clock min-interval gate; thread-safe enough for two
-     *  racy calls to both pass — this only bounds telemetry spam. */
-    private class RateLimitedReport(private val minMs: Long) {
-        private var last = 0L
-        @Synchronized fun maySend(now: Long): Boolean {
-            if (now - last < minMs) return false
-            last = now
-            return true
-        }
-    }
-
-    /** Catcher liveness for telemetry + UI, computed from state we hold. */
-    private fun catcherSummary(): String = when {
-        wantedGainDb == null -> "off"
-        bound == null -> catcherProbeHealth?.takeIf { it != "ok" } ?: "unbound"
-        catcherProbeHealth == null -> "pending_probe"
-        catcherProbeHealth == "ok" ->
-            if (svcBuild != BuildConfig.SOURCE_HASH) {
-                "stale_service"
-            } else {
-                "on:${sessionCatcher.sessionCount}"
-            }
-        else -> catcherProbeHealth ?: "unknown"
-    }
-
-    private fun pushCatcherState() {
-        _state.update { it.copy(catcher = catcherSummary()) }
-    }
-
     /** Route churn produces bursts of device callbacks; re-arm once, 1.5 s
      *  after the burst settles. Scheduling is atomic — two callbacks racing
      *  must not produce two rearms (see [DebouncedTask]). */
@@ -260,26 +106,6 @@ object PreampController {
     private var lastApplyKey: String? = null
     private var dumpedThisActivation = false
 
-    /** e2e/debug lever: force the session-catcher coverage decision
-     *  ("uncovered" / "covered" / null = probe normally). */
-    @Volatile var catcherCoverageOverride: String? = null
-
-    /** Backing for the catcher's override flag; null = probe normally. */
-    var sessionCatcherOverride: Boolean?
-        get() = sessionCatcher.override
-        set(value) { sessionCatcher.override = value }
-
-    private fun registerPlaybackCallback(context: Context) {
-        val am = context.getSystemService(AudioManager::class.java) ?: return
-        am.registerAudioPlaybackCallback(playbackCallback, Handler(Looper.getMainLooper()))
-    }
-
-    /** Playback already live when the preamp activates (a reply that began
-     *  mid-preamp) must be judged without waiting for the next change. */
-    private fun nudgeCatcher() {
-        sessionCatcher.poke()
-    }
-
     fun init(context: Context) {
         if (args != null) return // re-registering would duplicate callbacks
         appContext = context.applicationContext
@@ -287,35 +113,23 @@ object PreampController {
             ComponentName(context, PreampUserService::class.java),
         )
             .processNameSuffix("preamp")
-            // Shizuku reuses a RUNNING service when the version constant is
-            // unchanged — even if the APK's service code changed. v21
-            // changed dumpAf() but kept version 12, so the Pixel kept
-            // running the old pipeline and the players-table fix never
-            // executed on the phone (the 13:48Z test: 125/125
-            // no_usage_evidence). Version by app versionCode so every
-            // release respawns the service — this class of staleness
-            // cannot recur.
+            // Shizuku reuses a running UserService while this constant is
+            // unchanged, so an updated APK keeps serving the previous
+            // process's code. v21 changed dumpAf and left version 12; the
+            // phone never ran the new pipeline. Version by versionCode so
+            // every release respawns the service. The voice-reply catcher
+            // that discovered this is gone; dumpAf, the watchdog, and the
+            // effect host still live here.
             .version(BuildConfig.VERSION_CODE)
         // Route changes (BT/wired/USB connect) both report routing evidence
         // and (debounced) re-arm the effect on the now-active output thread.
         AudioRoutes.register(context) { added, removed ->
             scope.launch { onRouteChanged(added, removed) }
         }
-        // Watch playback for the session-catcher (uncovered-thread speech).
-        registerPlaybackCallback(context)
-        Shizuku.addBinderReceivedListenerSticky {
-            scope.launch {
-                refresh()
-                // Shizuku may have come up while the preamp was already
-                // active — sweep as soon as the service binds so a caught
-                // session doesn't wait for the next playback change.
-                sessionCatcher.poke()
-            }
-        }
+        Shizuku.addBinderReceivedListenerSticky { scope.launch { refresh() } }
         Shizuku.addBinderDeadListener {
             bound = null
             _state.update { it.copy(engine = "", effect = "", watchdog = false) }
-            pushCatcherState()
         }
     }
 
@@ -332,31 +146,14 @@ object PreampController {
         _state.update {
             it.copy(shizukuRunning = running, permission = running && permissionGranted())
         }
-        val gain = wantedGainDb
-        if (gain == null) {
-            val owed = appContext?.let { PreampPrefs(it).aaudioForced } == true
-            if (owed && permissionGranted()) {
-                val svc = connect()
-                val generation = activation
-                voiceLock.withLock { restoreVoiceRouteLocked(svc, generation) }
-            }
-            return
-        }
+        val gain = wantedGainDb ?: return
         if (localHost.peek() != null || bound != null) {
             // Engine alive — but the death watchdog may still be unarmed
             // (e.g. permission just granted, Shizuku just came up).
             if (gain < 0 && bound == null && permissionGranted()) armWatchdog(gain)
-            // activate()'s voice-route retries can expire before Shizuku is
-            // granted. The binder-received refresh is the second chance.
-            if (voiceAppliedFor != activation && permissionGranted()) {
-                ensureVoiceRoute(activation)
-            }
             return
         }
         apply(gain)
-        if (voiceAppliedFor != activation && permissionGranted()) {
-            ensureVoiceRoute(activation)
-        }
     }
 
     /** FGS started, or the user changed the gain while active.
@@ -368,28 +165,13 @@ object PreampController {
         wantedGainDb = gainDb
         forceShizuku = forceShizukuHost
         dumpedThisActivation = false
-        val generation = ++activation
         Telemetry.event(
             "activate",
-            mapOf(
-                "gain_db" to gainDb,
-                "force_shizuku" to forceShizukuHost,
-                "catcher" to catcherSummary(),
-            ),
+            mapOf("gain_db" to gainDb, "force_shizuku" to forceShizukuHost),
         )
-        sessionCatcher.currentGain = gainDb
-        sessionCatcher.start()
-        nudgeCatcher()
         scope.launch {
             if (forceShizukuHost) localHost.disableForShizuku()
             apply(gainDb)
-            // Probe AFTER the service bind has had its chance — a poke
-            // before apply reports "unbound" even when Shizuku is healthy.
-            nudgeCatcher()
-            // The Google reply is AAudio mmap and never reaches the mixer.
-            // Force the legacy path before the next utterance, not after
-            // we notice one (that one is already on the direct thread).
-            ensureVoiceRoute(generation)
         }
     }
 
@@ -412,43 +194,19 @@ object PreampController {
 
     /** FGS stopped / user disabled: release the effect everywhere. */
     fun deactivate() {
-        val generation = activation
         wantedGainDb = null
         dumpedThisActivation = false
         restoreHdCodecPref()
-        val svc = bound
         scope.launch {
-            // Restore AAudio before unbind: the shell process is what runs
-            // setprop, and unbind tears it down. A newer activate() bumps
-            // [activation] and this restore becomes a no-op.
-            voiceLock.withLock { restoreVoiceRouteLocked(svc, generation) }
-            sessionCatcher.currentGain = null
-            sessionCatcher.releaseAll()
-            sessionCatcher.stop()
             localHost.reset()
             bound?.let { runCatching { it.clear() } }
             unbind()
-            catcherProbeHealth = null
-            pushCatcherState()
-            if (activation == generation) {
-                _state.update {
-                    it.copy(
-                        engine = "", effect = "", watchdog = false, effectApplied = null,
-                        voicePath = "",
-                    )
-                }
-            } else {
-                _state.update {
-                    it.copy(engine = "", effect = "", watchdog = false, effectApplied = null)
-                }
-            }
+            _state.update { it.copy(engine = "", effect = "", watchdog = false, effectApplied = null) }
         }
     }
 
     suspend fun apply(gainDb: Float) {
         wantedGainDb = gainDb
-        sessionCatcher.currentGain = gainDb
-        pushCatcherState()
 
         // Host 1: our own process. LocalHost serializes engine create/swap
         // against rearm() and deactivate() — without that, concurrent swaps
@@ -591,21 +349,18 @@ object PreampController {
             val fresh = localHost.swapIn(gainDb)
             if (fresh != null) {
                 val live = PreampEngine.liveCount
-                // allowed = the slot's own engine + one per caught session
                 Telemetry.event(
                     "rearm",
                     mapOf(
                         "reason" to reason, "host" to "local",
                         "engines_live" to live,
-                        "sessions_caught" to sessionCatcher.sessionCount,
-                        "catcher" to catcherSummary(),
                         "health" to fresh.health(),
                     ),
                 )
-                if (live > 1 + sessionCatcher.sessionCount) {
-                    // An engine beyond the slot's own + catchers is attached
-                    // somewhere and we lost the reference — double
-                    // attenuation, the silence bug. Scream.
+                if (live > 1) {
+                    // An engine beyond the slot's own is attached somewhere
+                    // and we lost the reference — double attenuation, the
+                    // silence bug. Scream so the next dump pins it down.
                     Telemetry.event("engine_leak", mapOf("live" to live, "reason" to reason))
                 }
                 setLocalState(fresh, gainDb)
@@ -745,94 +500,6 @@ object PreampController {
         }
     }
 
-    // ---- AAudio mmap (voice replies that skip the mixer) ----------------------
-
-    /**
-     * While the preamp is on, try the AOSP mmap switch. Shell cannot set
-     * `aaudio_config_prop`; the readback (not the command) is what
-     * [State.voicePath] and the `aaudio_policy` event record. One attempt
-     * per activation; retries only until Shizuku is up.
-     */
-    private suspend fun ensureVoiceRoute(generation: Int) {
-        repeat(8) {
-            if (activation != generation || wantedGainDb == null) return
-            if (!permissionGranted()) {
-                delay(3000)
-                return@repeat
-            }
-            val svc = connect() ?: run {
-                delay(3000)
-                return@repeat
-            }
-            val done = voiceLock.withLock { applyVoiceRouteLocked(svc, generation) }
-            if (done) return
-            delay(3000)
-        }
-    }
-
-    /** @return true when this activation is settled (applied, denied, or superseded). */
-    private fun applyVoiceRouteLocked(svc: IPreampService, generation: Int): Boolean {
-        if (activation != generation || wantedGainDb == null) return true
-        if (voiceAppliedFor == generation) return true
-        val before = AaudioPolicy.Reading(
-            svc.runCmd("getprop ${AaudioPolicy.PROP_MMAP}").trim(),
-            svc.runCmd("getprop ${AaudioPolicy.PROP_EXCLUSIVE}").trim(),
-        )
-        val ctx = appContext
-        if (ctx != null && !PreampPrefs(ctx).aaudioForced) {
-            PreampPrefs(ctx).saveAaudioPrev(before.mmap, before.exclusive)
-        }
-        // stderr is the denial ("Failed to set property … permission").
-        // Stdout of getprop is the proof, and it stays empty for shell.
-        val setprop = svc.runCmd(AaudioPolicy.forceCommand()).trim().take(500)
-        if (activation != generation || wantedGainDb == null) {
-            restoreVoiceRouteLocked(svc, generation)
-            return true
-        }
-        val after = AaudioPolicy.Reading(
-            svc.runCmd("getprop ${AaudioPolicy.PROP_MMAP}").trim(),
-            svc.runCmd("getprop ${AaudioPolicy.PROP_EXCLUSIVE}").trim(),
-        )
-        val ok = AaudioPolicy.applied(after)
-        voiceAppliedFor = generation
-        Telemetry.event(
-            "aaudio_policy",
-            mapOf(
-                "before_mmap" to before.mmap,
-                "before_exclusive" to before.exclusive,
-                "after_mmap" to after.mmap,
-                "after_exclusive" to after.exclusive,
-                "applied" to ok,
-                "setprop" to setprop,
-            ),
-        )
-        _state.update { it.copy(voicePath = if (ok) "forced" else "denied") }
-        return true
-    }
-
-    private fun restoreVoiceRouteLocked(svc: IPreampService?, generation: Int) {
-        // A newer activate() owns the policy now.
-        if (activation != generation) return
-        val ctx = appContext ?: return
-        val prefs = PreampPrefs(ctx)
-        if (!prefs.aaudioForced) {
-            _state.update { it.copy(voicePath = "") }
-            return
-        }
-        val s = svc ?: bound
-        if (s == null) return // leave the flag set; refresh() retries
-        s.runCmd(AaudioPolicy.restoreCommand(prefs.aaudioMmapPrev, prefs.aaudioExclPrev))
-        val mmap = s.runCmd("getprop ${AaudioPolicy.PROP_MMAP}").trim()
-        val exclusive = s.runCmd("getprop ${AaudioPolicy.PROP_EXCLUSIVE}").trim()
-        prefs.clearAaudio()
-        if (voiceAppliedFor == generation) voiceAppliedFor = -1
-        Telemetry.event(
-            "aaudio_policy_restore",
-            mapOf("mmap" to mmap, "exclusive" to exclusive),
-        )
-        _state.update { it.copy(voicePath = "") }
-    }
-
     // ---- Shizuku binding -------------------------------------------------------
 
     private suspend fun armWatchdog(gainDb: Float) {
@@ -884,9 +551,6 @@ object PreampController {
                             bound = IPreampService.Stub.asInterface(service)
                         }
                         flush(bound)
-                        // Service just became available — sweep immediately
-                        // instead of waiting for the next poll/nudge.
-                        sessionCatcher.poke()
                     }
 
                     override fun onServiceDisconnected(name: ComponentName?) {
