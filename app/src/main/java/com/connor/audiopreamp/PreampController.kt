@@ -4,8 +4,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Binder
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import com.connor.audiopreamp.telemetry.Telemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -98,6 +102,33 @@ object PreampController {
     /** In-app engine slot: serializes apply/swapIn/reset/disable. */
     private val localHost = LocalHost { PreampEngine.create() }
 
+    /** Per-session catcher for playback the session-0 engine misses (the
+     *  Google-reply class: media speech on output threads without the
+     *  session-0 chain). Inactive while Shizuku is down — the coverage
+     *  decision needs dumpsys (shell uid); without evidence we keep
+     *  yesterday's behavior instead of risking doubled attenuation. */
+    private val catcherExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "preamp-catcher")
+        }
+    private val catcherScope = CoroutineScope(
+        SupervisorJob() + catcherExecutor.asCoroutineDispatcher(),
+    )
+    private val sessionCatcher = PreampSessionCatcher(
+        catcherScope,
+        engineFactory = { session -> PreampEngine.create(session) },
+        probe = {
+            val svc = bound ?: return@PreampSessionCatcher null
+            val dump = runCatching { svc.dumpAf() }.getOrNull().orEmpty()
+            if (dump.isEmpty()) return@PreampSessionCatcher null
+            PreampSessionCatcher.ProbeData(
+                coverage = AudioFlingerCoverage.parse(dump),
+                usages = AudioFlingerCoverage.PlayerEvents.parse(dump),
+            )
+        },
+    )
+    private val playbackCallback = CatcherPlaybackCallback { sessionCatcher.poke() }
+
     /** Route churn produces bursts of device callbacks; re-arm once, 1.5 s
      *  after the burst settles. Scheduling is atomic — two callbacks racing
      *  must not produce two rearms (see [DebouncedTask]). */
@@ -105,6 +136,26 @@ object PreampController {
 
     private var lastApplyKey: String? = null
     private var dumpedThisActivation = false
+
+    /** e2e/debug lever: force the session-catcher coverage decision
+     *  ("uncovered" / "covered" / null = probe normally). */
+    @Volatile var catcherCoverageOverride: String? = null
+
+    /** Backing for the catcher's override flag; null = probe normally. */
+    var sessionCatcherOverride: Boolean?
+        get() = sessionCatcher.override
+        set(value) { sessionCatcher.override = value }
+
+    private fun registerPlaybackCallback(context: Context) {
+        val am = context.getSystemService(AudioManager::class.java) ?: return
+        am.registerAudioPlaybackCallback(playbackCallback, Handler(Looper.getMainLooper()))
+    }
+
+    /** Playback already live when the preamp activates (a reply that began
+     *  mid-preamp) must be judged without waiting for the next change. */
+    private fun nudgeCatcher() {
+        sessionCatcher.poke()
+    }
 
     fun init(context: Context) {
         if (args != null) return // re-registering would duplicate callbacks
@@ -119,6 +170,8 @@ object PreampController {
         AudioRoutes.register(context) { added, removed ->
             scope.launch { onRouteChanged(added, removed) }
         }
+        // Watch playback for the session-catcher (uncovered-thread speech).
+        registerPlaybackCallback(context)
         Shizuku.addBinderReceivedListenerSticky { scope.launch { refresh() } }
         Shizuku.addBinderDeadListener {
             bound = null
@@ -162,6 +215,9 @@ object PreampController {
             "activate",
             mapOf("gain_db" to gainDb, "force_shizuku" to forceShizukuHost),
         )
+        sessionCatcher.currentGain = gainDb
+        sessionCatcher.start()
+        nudgeCatcher()
         scope.launch {
             if (forceShizukuHost) localHost.disableForShizuku()
             apply(gainDb)
@@ -191,6 +247,9 @@ object PreampController {
         dumpedThisActivation = false
         restoreHdCodecPref()
         scope.launch {
+            sessionCatcher.currentGain = null
+            sessionCatcher.releaseAll()
+            sessionCatcher.stop()
             localHost.reset()
             bound?.let { runCatching { it.clear() } }
             unbind()
@@ -200,6 +259,7 @@ object PreampController {
 
     suspend fun apply(gainDb: Float) {
         wantedGainDb = gainDb
+        sessionCatcher.currentGain = gainDb
 
         // Host 1: our own process. LocalHost serializes engine create/swap
         // against rearm() and deactivate() — without that, concurrent swaps
@@ -342,18 +402,20 @@ object PreampController {
             val fresh = localHost.swapIn(gainDb)
             if (fresh != null) {
                 val live = PreampEngine.liveCount
+                // allowed = the slot's own engine + one per caught session
                 Telemetry.event(
                     "rearm",
                     mapOf(
                         "reason" to reason, "host" to "local",
                         "engines_live" to live,
+                        "sessions_caught" to sessionCatcher.sessionCount,
                         "health" to fresh.health(),
                     ),
                 )
-                if (live > 1) {
-                    // An engine beyond the slot's own is attached somewhere
-                    // and we lost the reference — double attenuation, the
-                    // silence bug. Scream so the next dump pins it down.
+                if (live > 1 + sessionCatcher.sessionCount) {
+                    // An engine beyond the slot's own + catchers is attached
+                    // somewhere and we lost the reference — double
+                    // attenuation, the silence bug. Scream.
                     Telemetry.event("engine_leak", mapOf("live" to live, "reason" to reason))
                 }
                 setLocalState(fresh, gainDb)

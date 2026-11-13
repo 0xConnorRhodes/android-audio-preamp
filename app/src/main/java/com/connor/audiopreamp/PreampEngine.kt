@@ -94,30 +94,30 @@ class PreampEngine private constructor(
         private val LIVE = AtomicInteger()
         val liveCount: Int get() = LIVE.get()
 
-        fun create(): PreampEngine {
+        fun create(sessionId: Int = 0): PreampEngine {
             var first: Exception? = null
             if (Build.VERSION.SDK_INT >= 28 && !forceLoudnessEnhancer) {
                 try {
-                    val dp = DynamicsProcessing(0 /* session 0 = output mix */)
+                    val dp = DynamicsProcessing(sessionId)
                     dp.enabled = true
                     return PreampEngine(
                         dp,
                         { gain -> dp.setInputGainAllChannelsTo(gain) },
                         { runCatching { dp.getInputGainByChannelIndex(0) }.getOrNull() },
-                        "DynamicsProcessing",
+                        if (sessionId == 0) "DynamicsProcessing" else "DynamicsProcessing@$sessionId",
                     )
                 } catch (e: Exception) {
                     first = e
                 }
             }
             try {
-                val le = LoudnessEnhancer(0)
+                val le = LoudnessEnhancer(sessionId)
                 le.enabled = true
                 return PreampEngine(
                     le,
                     { gain -> le.setTargetGain(PreampMath.toMillibels(gain)) },
                     { le.targetGain / 1000f },
-                    "LoudnessEnhancer",
+                    if (sessionId == 0) "LoudnessEnhancer" else "LoudnessEnhancer@$sessionId",
                 )
             } catch (e: Exception) {
                 if (first != null) e.addSuppressed(first)

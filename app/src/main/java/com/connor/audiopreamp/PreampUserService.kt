@@ -103,11 +103,14 @@ class PreampUserService : IPreampService.Stub() {
         runCatching {
             val cmd =
                 "(dumpsys media.audio_flinger 2>/dev/null | " +
-                    "sed -E '/Signal power history|Local log:/,/(Output|Input) thread/d' | " +
+                    "awk '/^(Output|Input) thread/{keep=1} " +
+                    "/Local log:/{keep=0} keep' | " +
                     "grep -vE 'removeTrack_l|threadLoop_standby|ExtendedTimestamp|FastMixer|monoPipe|BOOTTIME offset|Command\\{|Reply\\{|AT::|CFG_EVENT' | head -c 120000; " +
                     "echo; echo '===== dumpsys audio players ====='; " +
                     "dumpsys audio 2>/dev/null | " +
-                    "grep -iE 'piid|usage|content.type|state|device|codec|attributes' | head -c 6000; " +
+                    "grep -E ' new player ' | tail -c 4000; " +
+                    "dumpsys audio 2>/dev/null | " +
+                    "grep -iE 'state:started|state: idle' | head -c 2000; " +
                     "echo; echo '===== thread summary ====='; " +
                     "dumpsys media.audio_flinger 2>/dev/null | " +
                     "grep -E 'Output thread|Input thread|I/O handle|Output devices|Effect Chains|of which|AudioStreamOut.*flags|Session State|session.*cnt' | head -c 8000; " +

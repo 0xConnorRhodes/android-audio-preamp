@@ -1,0 +1,139 @@
+package com.connor.audiopreamp
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Coverage parser against REAL dump shapes: the AVD (Android 15, Id-first
+ * track rows) and the Pixel 9 Pro Fold (Android 16, Active-first rows). The
+ * fixtures carry the same sections dumpAf() keeps after its grep pipeline.
+ */
+class AudioFlingerCoverageTest {
+
+    /** AVD shape: two mixer threads, one chain-less; Id-first track rows. */
+    private val avdDump = """
+Output thread 0x78226b8078e0, name AudioOut_D, tid 562, type 0 (MIXER):
+  I/O handle: 13
+  Standby: no
+  Sample rate: 48000 Hz
+  Fast track availMask=0xfe
+  AudioMixer tracks: 55 74
+  2 Tracks of which 2 are active
+    Type     Id Active Client Session Port Id S  Flags   Format Chn mask  SRate ST Usg CT  G db  L dB  R dB  VS dB   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+             74    yes   5558     345      42 A  0x000 00000001 00000001  44100 11 10  1     0     0     0     0  000571F9   44100   32105 A         0        0      false        false  818.17 t
+           S     55     no    590     177      15 S  0x600 00000001 00000003  48000  1   d  4   -17    -6    -6     0  000069C0   4512       0 f         0        0      false        false   89.55 k
+  0 Effect Chains
+  Local log:
+   11-12 19:31:27.450 AT::remove    (0x7820d2864f48)    S     55     no    590     177      15 S  0x601 00000001 00000003  48000  1   d  4   -17    -6    -6     0  00005820   4512       0 f         0        0      false        false   78.11 k
+
+Output thread 0x78226ad1f8e0, name AudioOut_15, tid 564, type 0 (MIXER):
+  I/O handle: 21
+  Standby: yes
+  0 Effect Chains
+    """ 
+
+    /** Pixel shape: Active-first track rows, chain with a session-0 effect. */
+    private val pixelDump = """
+Output thread 0xb40000794c332790, name AudioOut_D, tid 1944, type 0 (MIXER):
+  I/O handle: 13
+  Standby: yes
+  AudioStreamOut: 0xb40000781c3b3ce0 flags 0x6 (AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_FAST)
+  1 Effect Chains
+	Session State Registered Internal Enabled Suspended:
+	    1 effects for session 0
+	In buffer                               Out buffer                                 Active tracks:
+	0xb4000076bc3a4220 -> 0xb4000076bc3f72a0   0xb4000076bc3f72a0 -> 0xb4000076bc3a4220   0
+	Effect ID 3987:
+  1 Tracks of which 1 are active
+                                                          Active     Id Client(pid/uid) Session Port Id  S  Flags   Format Chn mask  SRate x ST Usg CT  G db  L dB  R dB  VS dB  PortVol dB  PortMuted   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+                                                          yes     90   2199/10165     473      58  A  0x000 00000001 00000001  24000 3  1  1     0     0     0     0            0      false 00009080   4096    4096 A         0        0      false        false   62.33 k
+
+Output thread 0xb40000794c0fa790, name AudioOut_15, tid 1955, type 0 (MIXER):
+  I/O handle: 21
+  Standby: no
+  AudioStreamOut: 0xb40000781c3ad250 flags 0x8 (AUDIO_OUTPUT_FLAG_DEEP_BUFFER)
+  1 Effect Chains
+	Session State Registered Internal Enabled Suspended:
+	    1 effects for session 0
+	Effect ID 3987:
+  2 Tracks of which 1 are active
+                                                          Active     Id Client(pid/uid) Session Port Id  S  Flags   Format Chn mask  SRate x ST Usg CT  G db  L dB  R dB  VS dB  PortVol dB  PortMuted   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+                                                          yes     91   5558/10345     465      57  S  0x201 00000001 00000001  44100 3  1  2     0     0     0     0            0      false 0001B640  22977   20108 A      5015        0      false        false   87.98 k
+                                                          no     55   590/1000     177      15  S  0x600 00000001 00000003  48000 1  d  4   -17    -6    -6     0            0      false 000069C0   4512       0 f         0        0      false        false   89.55 k
+    """
+
+    @Test
+    fun `avd dump parses both threads without session-0 chains`() {
+        val c = AudioFlingerCoverage.parse(avdDump)
+        assertNotNull(c)
+        assertEquals(2, c!!.threads.size)
+        assertFalse(c.classicMode)
+        val d = c.threads.first { it.name == "AudioOut_D" }
+        assertTrue(345 in d.sessions)
+        assertTrue(177 in d.sessions)
+    }
+
+    @Test
+    fun `avd session 345 is on a chain-less thread`() {
+        val c = AudioFlingerCoverage.parse(avdDump)!!
+        val t = AudioFlingerCoverage.locate(c, 345)
+        assertTrue(t != null && !t.hasSession0Chain)
+        assertEquals("AudioOut_D", t?.name)
+    }
+
+    @Test
+    fun `pixel dump is classic mode with session-0 chains on both threads`() {
+        val c = AudioFlingerCoverage.parse(pixelDump)
+        assertNotNull(c)
+        assertTrue(c!!.classicMode)
+        assertEquals(2, c.threads.size)
+        c.threads.forEach { assertTrue(it.name, it.hasSession0Chain) }
+    }
+
+    @Test
+    fun `pixel track rows parse Active-first layout`() {
+        val c = AudioFlingerCoverage.parse(pixelDump)!!
+        // session 473 on AudioOut_D (primary), 465 on AudioOut_15 (deep buffer)
+        assertEquals("AudioOut_D", AudioFlingerCoverage.threadOf(c, 473)?.name)
+        assertEquals("AudioOut_15", AudioFlingerCoverage.threadOf(c, 465)?.name)
+    }
+
+    @Test
+    fun `pixel session on a thread without the chain is catchable`() {
+        // Only AudioOut_15 keeps the chain in this variant.
+        val dump = pixelDump.replace(
+            "Output thread 0xb40000794c332790, name AudioOut_D, tid 1944, type 0 (MIXER):\n  I/O handle: 13\n  Standby: yes\n  AudioStreamOut: 0xb40000781c3b3ce0 flags 0x6 (AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_FAST)\n  1 Effect Chains\n\tSession State Registered Internal Enabled Suspended:\n\t    1 effects for session 0",
+            "Output thread 0xb40000794c332790, name AudioOut_D, tid 1944, type 0 (MIXER):\n  I/O handle: 13\n  Standby: yes\n  AudioStreamOut: 0xb40000781c3b3ce0 flags 0x6 (AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_FAST)\n  0 Effect Chains",
+        )
+        val c = AudioFlingerCoverage.parse(dump)!!
+        assertTrue(c.classicMode)
+        assertFalse(AudioFlingerCoverage.locate(c, 473)!!.hasSession0Chain) // primary: catchable
+        assertTrue(AudioFlingerCoverage.locate(c, 465)!!.hasSession0Chain) // deep buffer: covered
+    }
+
+    @Test
+    fun `session absent from track tables has no evidence`() {
+        val c = AudioFlingerCoverage.parse(pixelDump)!!
+        assertNull(AudioFlingerCoverage.locate(c, 99999))
+    }
+
+    @Test
+    fun `historical track rows are ignored`() {
+        assertNull(
+            AudioFlingerCoverage.parseTrackRow(
+                "11-12 19:27:59.629 removeTrack_l (0x7820d2864268)          58     no   2199     217      22 T  0x601 00000001 00000001  24000  3   1  1   -33     0     0     0  00010E78   4096       0 f       392        0      false        false   62.33 k",
+            ),
+        )
+    }
+
+    @Test
+    fun `garbage yields null coverage`() {
+        assertNull(AudioFlingerCoverage.parse(""))
+        assertNull(AudioFlingerCoverage.parse("no thread headers here"))
+        assertNull(AudioFlingerCoverage.parseTrackRow("junk"))
+    }
+}
