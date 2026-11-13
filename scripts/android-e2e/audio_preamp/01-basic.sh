@@ -8,6 +8,8 @@ PKG="${E2E_PKG:?}"
 # when iterating with --keep-emulator. Kill the server so "Shizuku is not
 # running" actually holds (pkill needs adb root; on a fresh emulator there
 # is no server and this is all a no-op).
+adb_e shell wm size reset >/dev/null 2>&1 || true
+adb_e shell wm density reset >/dev/null 2>&1 || true
 adb_e root >/dev/null 2>&1 || true
 sleep 2; adb_e wait-for-device >/dev/null 2>&1 || true
 adb_e shell "pkill -f shizuku_server" >/dev/null 2>&1 || true
@@ -49,7 +51,11 @@ e2e_wait_text "active" 20
 e2e_wait_text "in-app" 10
 e2e_screenshot 03-enabled-inapp
 
+# Folded phone AVD, then the Pixel 9 Pro Fold inner size, including a
+# fold/unfold cycle. The catcher line is on this screen.
+e2e_posture_shots "04-posture" "$PKG/.MainActivity" "in-app"
+
 # Disable again.
 e2e_tap_text "preamp toggle"
 e2e_wait_text "Off" 15
-e2e_screenshot 04-disabled
+e2e_screenshot 05-disabled

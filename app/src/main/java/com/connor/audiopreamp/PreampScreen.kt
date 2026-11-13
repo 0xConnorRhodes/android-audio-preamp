@@ -95,6 +95,21 @@ fun PreampScreen(
                         Text("Open Shizuku")
                     }
                 }
+                val voice = voicePathLine(state.voicePath)
+                if (voice != null) {
+                    Text(
+                        voice.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (voice.needsAttention) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.semantics {
+                            contentDescription = "preamp voice path"
+                        },
+                    )
+                }
             }
 
             // Grant button when Shizuku is needed: no engine yet (fallback
@@ -177,6 +192,19 @@ internal fun statusLine(state: PreampController.State, enabled: Boolean, gainDb:
 }
 
 internal data class CatcherLine(val text: String, val needsAttention: Boolean)
+
+/** Null when we have not tried the AAudio switch yet. */
+internal fun voicePathLine(voicePath: String): CatcherLine? = when (voicePath) {
+    "forced" -> CatcherLine(
+        "Voice replies: direct playback off while preamp is on",
+        false,
+    )
+    "denied" -> CatcherLine(
+        "Voice replies stay on a direct path — couldn't turn it off (still loud)",
+        true,
+    )
+    else -> null
+}
 
 internal fun catcherLine(state: PreampController.State): CatcherLine = when (state.catcher) {
     "off", "" -> CatcherLine("Voice catcher off", false)

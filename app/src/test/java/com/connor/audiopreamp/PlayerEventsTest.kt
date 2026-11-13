@@ -108,6 +108,38 @@ class PlayerEventsTest {
     }
 
     @Test
+    fun `aaudio session -1 joins by uid and not as a session`() {
+        // Verbatim from the v22 af_dump (14:15Z): the Google voice reply.
+        val line = "11-13 08:08:33:158 new player piid:3719 uid/pid:10185/15836 " +
+            "package:com.google.android.googlequicksearchbox type:AAudio " +
+            "attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN " +
+            "source=DEFAULT flags=0x0 tags= bundle=null session:-1"
+        val players = AudioFlingerCoverage.PlayerEvents.parsePlayers(line)
+        assertEquals(1, players.size)
+        assertEquals(-1, players.single().session)
+        assertEquals(10185, players.single().uid)
+        assertEquals("com.google.android.googlequicksearchbox", players.single().pkg)
+        assertEquals("AAudio", players.single().type)
+        // The session map must not grow a -1 key (that is not a track session).
+        assertTrue(AudioFlingerCoverage.PlayerEvents.parse(line).isEmpty())
+        val joined = AudioFlingerCoverage.PlayerEvents.match(players, session = 5585, uid = 10185)
+        assertEquals("USAGE_MEDIA", joined?.usage)
+        assertEquals("CONTENT_TYPE_UNKNOWN", joined?.content)
+        // A different uid must not inherit the Google player's usage.
+        assertNull(AudioFlingerCoverage.PlayerEvents.match(players, session = 5609, uid = 10345))
+    }
+
+    @Test
+    fun `package uid list parses pm output`() {
+        val m = AudioFlingerCoverage.PackageUids.parse(
+            "package:com.google.android.googlequicksearchbox uid:10185\n" +
+                "package:com.google.android.youtube uid:10217\n",
+        )
+        assertEquals("com.google.android.googlequicksearchbox", m[10185])
+        assertEquals("com.google.android.youtube", m[10217])
+    }
+
+    @Test
     fun `table rows and event log mix without clobbering`() {
         val m = AudioFlingerCoverage.PlayerEvents.parse(
             "$ttsLine\n$pixelIdleRow\n$pixelStartedSpeechRow\n$sonifLine",

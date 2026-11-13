@@ -68,20 +68,41 @@ class PreampSessionCatcher(
          *  a pipeline change that never ran on the Pixel for exactly this
          *  reason). Always echoed in catcher_sweep telemetry. */
         val svcStale: Boolean = false,
+        /** Full player rows (uid, package, session:-1 AAudio). Empty in
+         *  tests that only pass [usages]. */
+        val players: List<AudioFlingerCoverage.PlayerEvents.Player> = emptyList(),
+        /** uid → package from `pm list packages -U`. */
+        val packages: Map<Int, String> = emptyMap(),
     )
 
     sealed interface Decision {
+        val wire: String
+
         /** Attached a per-session effect. */
-        data object Caught : Decision
+        data object Caught : Decision { override val wire = "caught" }
 
         /** Thread has the session-0 chain — the output-mix engine covers it. */
-        data object Covered : Decision
+        data object Covered : Decision { override val wire = "covered" }
 
         /** No coverage evidence (remap mode / probe failed / absent from tables). */
-        data object Unknown : Decision
+        data object Unknown : Decision { override val wire = "unknown" }
 
         /** Excluded by usage (UI sounds, call audio). */
-        data object Excluded : Decision
+        data object Excluded : Decision { override val wire = "excluded" }
+
+        /** Track is in the table but not playing. Left alone so a paused
+         *  YouTube session cannot grow a second effect. */
+        data object Inactive : Decision { override val wire = "inactive" }
+
+        /** MMAP / direct / offload / spatializer — an insert effect cannot
+         *  hear this stream. The AAudio policy is what moves the next one
+         *  onto a mixer. */
+        data object DirectBypass : Decision { override val wire = "direct_bypass" }
+
+        /** CONTENT_TYPE_MUSIC on a mixer. The session-0 engine already
+         *  covers music the user hears; a per-session effect here would
+         *  stack on it. */
+        data object Music : Decision { override val wire = "music" }
     }
 
     /** e2e lever: force the coverage decision (null = normal probing). */
@@ -102,6 +123,11 @@ class PreampSessionCatcher(
     /** Per-key rate limiting for sweep reports; sweepOnce is serialized on
      *  the mutex so a plain map is fine. */
     private val lastReport = HashMap<String, Long>()
+
+    /** Last decision reported per session, so a long-lived paused track
+     *  does not emit player_seen on every 2 s sweep (v22 shipped 736 of
+     *  those for four uids). */
+    private val reported = HashMap<Int, String>()
 
     private fun mayReport(key: String, minMs: Long): Boolean {
         val now = clock()
@@ -126,13 +152,22 @@ class PreampSessionCatcher(
             val now = clock()
             val decisions = HashMap<String, Int>()
             var released = 0
-            // Decide every live session we haven't handled yet.
+            // One decision per session. Prefer an active track, and a bypass
+            // track over a mixer track, so a reply that also has a leftover
+            // mixer row is classified by the path that is actually playing.
             if (coverage != null) {
-                for (sid in AudioFlingerCoverage.allSessions(coverage).sorted()) {
+                val grouped = coverage.threads.flatMap { thread ->
+                    thread.tracks.map { track -> thread to track }
+                }.groupBy { it.second.session }
+                for (sid in grouped.keys.sorted()) {
                     if (sid == 0 || engines.containsKey(sid)) continue
-                    val decision = decide(sid, data.usages[sid], coverage)
-                    decisions.merge(decision.toString().lowercase(), 1) { a, b -> a + b }
-                    Log.i(TAG, "session $sid usage=${data.usages[sid]} -> $decision")
+                    val group = grouped.getValue(sid)
+                    val chosen = group.firstOrNull { (t, tr) ->
+                        tr.active && t.bypassesMixerEffects
+                    } ?: group.firstOrNull { (_, tr) -> tr.active } ?: group.first()
+                    val decision = decide(chosen.second, chosen.first, data)
+                    decisions.merge(decision.wire, 1) { a, b -> a + b }
+                    Log.i(TAG, "session $sid uid=${chosen.second.uid} -> $decision")
                     if (decision == Decision.Caught) {
                         try {
                             val e = engineFactory(sid)
@@ -144,6 +179,8 @@ class PreampSessionCatcher(
                                 "catcher_attached",
                                 mapOf(
                                     "session" to sid,
+                                    "uid" to chosen.second.uid,
+                                    "thread" to chosen.first.name,
                                     "engine" to e.describe,
                                     "gain_db" to gain,
                                     "engines_live" to PreampEngine.liveCount,
@@ -161,6 +198,8 @@ class PreampSessionCatcher(
                         }
                     }
                 }
+                val live = AudioFlingerCoverage.allSessions(coverage)
+                reported.keys.retainAll { it in live }
             }
             // Attached sessions whose track left the mixer: release.
             for (sid in engines.keys.toList()) {
@@ -193,77 +232,84 @@ class PreampSessionCatcher(
         }
     }
 
-    /** Decide one session; [usage] null = no evidence (skip). */
-    internal suspend fun decide(
-        session: Int,
-        usage: Pair<String, String>?,
-        coverage: AudioFlingerCoverage.Coverage,
+    /** Decide one track. Missing usage on a mixer track means skip. */
+    internal fun decide(
+        track: AudioFlingerCoverage.Track,
+        thread: AudioFlingerCoverage.ThreadInfo,
+        data: ProbeData,
     ): Decision {
-        if (usage != null && usage.first in EXCLUDED_USAGES) {
-            report(
-                "player_seen",
-                mapOf(
-                    "session" to session,
-                    "usage" to usage.first,
-                    "content" to usage.second,
-                    "decision" to "excluded_usage",
-                ),
-            )
-            return Decision.Excluded
+        val player = playerFor(track, data)
+        val usage = player?.usage
+        val content = player?.content
+        val pkg = player?.pkg?.takeIf { it.isNotEmpty() }
+            ?: data.packages[track.uid].orEmpty()
+        val join = when {
+            player == null -> "none"
+            player.session == track.session && track.session > 0 -> "session"
+            player.session < 0 -> "aaudio_uid"
+            else -> "session"
         }
         val forced = override
-        if (forced != null) {
-            report(
-                "player_seen",
-                mapOf(
-                    "session" to session,
-                    "usage" to usage?.first,
-                    "content" to usage?.second,
-                    "decision" to if (forced) "forced_uncovered" else "forced_covered",
-                ),
-            )
-            return if (forced) Decision.Caught else Decision.Covered
-        }
-        if (usage == null) {
-            report(
-                "player_seen",
-                mapOf(
-                    "session" to session,
-                    "decision" to "no_usage_evidence",
-                ),
-            )
-            return Decision.Unknown
-        }
-        if (!coverage.classicMode) {
-            // Remap platform: no session-0 chain anywhere; coverage per
-            // session is unknowable — never risk double attenuation.
-            report(
-                "player_seen",
-                mapOf(
-                    "session" to session,
-                    "usage" to usage.first,
-                    "content" to usage.second,
-                    "decision" to "remap_mode",
-                ),
-            )
-            return Decision.Unknown
-        }
-        val t = AudioFlingerCoverage.locate(coverage, session)
-        val d = when {
-            t == null -> Decision.Unknown // no positive evidence in track tables
-            t.hasSession0Chain -> Decision.Covered
+        val decision = when {
+            usage != null && usage in EXCLUDED_USAGES -> Decision.Excluded
+            forced != null -> if (forced) Decision.Caught else Decision.Covered
+            thread.bypassesMixerEffects -> Decision.DirectBypass
+            !track.active -> Decision.Inactive
+            usage == null -> Decision.Unknown
+            content == "CONTENT_TYPE_MUSIC" -> Decision.Music
+            data.coverage?.classicMode != true -> Decision.Unknown
+            thread.hasSession0Chain -> Decision.Covered
             else -> Decision.Caught
         }
-        report(
-            "player_seen",
-            mapOf(
-                "session" to session,
-                "usage" to usage.first,
-                "content" to usage.second,
-                "decision" to d.toString().lowercase(),
-            ),
+        val wire = when {
+            forced != null -> if (forced) "forced_uncovered" else "forced_covered"
+            usage != null && usage in EXCLUDED_USAGES -> "excluded_usage"
+            decision == Decision.Unknown && usage == null -> "no_usage_evidence"
+            decision == Decision.Unknown -> "remap_mode"
+            else -> decision.wire
+        }
+        if (reported[track.session] != wire) {
+            reported[track.session] = wire
+            report(
+                "player_seen",
+                mapOf(
+                    "session" to track.session,
+                    "uid" to track.uid,
+                    "pid" to track.pid,
+                    "package" to pkg,
+                    "usage" to usage,
+                    "content" to content,
+                    "thread" to thread.name,
+                    "thread_type" to thread.typeName,
+                    "thread_flags" to thread.flags,
+                    "route" to thread.route,
+                    "active" to track.active,
+                    "decision" to wire,
+                    "join" to join,
+                ),
+            )
+        }
+        return decision
+    }
+
+    private fun playerFor(
+        track: AudioFlingerCoverage.Track,
+        data: ProbeData,
+    ): AudioFlingerCoverage.PlayerEvents.Player? {
+        if (data.players.isNotEmpty()) {
+            return AudioFlingerCoverage.PlayerEvents.match(data.players, track.session, track.uid)
+        }
+        val usage = data.usages[track.session] ?: return null
+        return AudioFlingerCoverage.PlayerEvents.Player(
+            session = track.session,
+            uid = track.uid,
+            pid = track.pid,
+            pkg = "",
+            type = "",
+            usage = usage.first,
+            content = usage.second,
+            started = true,
         )
-        return d
     }
 
     fun setGain(gainDb: Float?) {

@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -275,6 +276,154 @@ Output thread 0x3, name AudioOut_D, tid 3, type 0 (MIXER):
         @Suppress("UNCHECKED_CAST")
         val rows = diag.single().second["rows"] as List<String>
         assertTrue(rows.single().contains("5558/10345"))
+    }
+
+    @Test
+    fun `v22 reply is direct-bypass and music on a chain-less mixer is left alone`() = runBlocking {
+        // Sessions are the real ones from the 14:15Z dump, not the uids
+        // v22 decided on. YouTube (401) is active MUSIC on a mixer with no
+        // session-0 chain — attaching there would stack a second effect on
+        // audio the preamp already handles. The Google reply (5585) and the
+        // 24 kHz companion (5609) sit on an MMAP thread.
+        val dump = """
+Output thread 0xb400007bb65b9790, name AudioOut_D, tid 2351, type 0 (MIXER):
+  AudioStreamOut: 0xb400007aa3465280 flags 0x6 (AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_FAST)
+  0 Tracks
+  1 Effect Chains
+    1 effects for session 0
+Output thread 0xb400007bb5e09790, name AudioOut_15, tid 2359, type 0 (MIXER):
+  AudioStreamOut: 0xb400007aa3467620 flags 0x8 (AUDIO_OUTPUT_FLAG_DEEP_BUFFER)
+  1 Tracks of which 1 are active
+    Type     Id Active Client(pid/uid) Session Port Id S  Flags
+            415     yes   10856/  10217     401    1060 P  0x400
+  1 Effect Chains
+    1 effects for session 4721
+Output thread 0xb400007a634af480, name AudioMmapOut_45, tid 18814, type 5 (MMAP_PLAYBACK):
+  AudioStreamOut: 0xb400007aa34786f0 flags 0x4001 (AUDIO_OUTPUT_FLAG_DIRECT|AUDIO_OUTPUT_FLAG_MMAP_NOIRQ)
+  2 Tracks of which 2 are active
+    Active     Id Client(pid/uid) Session Port Id  S  Flags
+    yes    408   15836/  10185    5585    1047  r1 0x000
+    yes    410   25053/  10345    5609    1054  r1 0x000
+  0 Effect Chains
+        """.trimIndent()
+        val coverage = AudioFlingerCoverage.parse(dump)!!
+        assertTrue(401 in AudioFlingerCoverage.allSessions(coverage))
+        assertTrue(5585 in AudioFlingerCoverage.allSessions(coverage))
+        assertFalse(10217 in AudioFlingerCoverage.allSessions(coverage))
+        assertFalse(10185 in AudioFlingerCoverage.allSessions(coverage))
+        val players = AudioFlingerCoverage.PlayerEvents.parsePlayers(
+            "11-13 08:08:33:158 new player piid:3719 uid/pid:10185/15836 " +
+                "package:com.google.android.googlequicksearchbox type:AAudio " +
+                "attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN " +
+                "source=DEFAULT flags=0x0 tags= bundle=null session:-1\n" +
+                "  AudioPlaybackConfiguration piid:3767 deviceIds:[] type:android.media.AudioTrack " +
+                "u/pid:10217/10856 state:started attr:AudioAttributes: usage=USAGE_MEDIA " +
+                "content=CONTENT_TYPE_MUSIC flags=0xA00 tags= bundle=null sessionId:401 mutedState:none",
+        )
+        val engines = mutableListOf<FakeEngine>()
+        val rep = Reporter()
+        val c = catcher(
+            engines,
+            PreampSessionCatcher.ProbeData(
+                coverage = coverage,
+                usages = emptyMap(),
+                players = players,
+                packages = mapOf(10345 to "com.google.android.tts"),
+            ),
+            rep,
+        )
+        c.currentGain = -22f
+        c.sweepOnce()
+        assertTrue("must not attach to mmap or to music", engines.isEmpty())
+        val seen = rep.events.filter { it.first == "player_seen" }.associate { it.second["session"] to it.second }
+        assertEquals("direct_bypass", seen[5585]?.get("decision"))
+        assertEquals(10185, seen[5585]?.get("uid"))
+        assertEquals("com.google.android.googlequicksearchbox", seen[5585]?.get("package"))
+        assertEquals("aaudio_uid", seen[5585]?.get("join"))
+        assertEquals("mmap", seen[5585]?.get("route"))
+        assertEquals("direct_bypass", seen[5609]?.get("decision"))
+        assertEquals("com.google.android.tts", seen[5609]?.get("package"))
+        assertEquals("music", seen[401]?.get("decision"))
+        assertEquals(10217, seen[401]?.get("uid"))
+    }
+
+    @Test
+    fun `reply that reaches a chain-less mixer is caught at its real session`() = runBlocking {
+        // What the phone should show after aaudio.mmap_policy sticks: the
+        // same Google uid, but a mixer track whose session matches a player
+        // row (or joins by uid when the player still says session:-1).
+        val dump = """
+Output thread 0x1, name AudioOut_D, tid 1, type 0 (MIXER):
+  AudioStreamOut: 0x1 flags 0x6 (AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_FAST)
+  1 Tracks of which 1 are active
+    Active     Id Client(pid/uid) Session Port Id  S  Flags
+    yes    500   15836/  10185    9001    1100  r1 0x000
+  0 Effect Chains
+Output thread 0x2, name AudioOut_15, tid 2, type 0 (MIXER):
+  1 Effect Chains
+    1 effects for session 0
+        """.trimIndent()
+        val coverage = AudioFlingerCoverage.parse(dump)!!
+        val players = AudioFlingerCoverage.PlayerEvents.parsePlayers(
+            "11-13 08:20:00:000 new player piid:4000 uid/pid:10185/15836 " +
+                "package:com.google.android.googlequicksearchbox type:android.media.AudioTrack " +
+                "attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN " +
+                "flags=0x0 tags= bundle=null session:9001",
+        )
+        val engines = mutableListOf<FakeEngine>()
+        val c = catcher(
+            engines,
+            PreampSessionCatcher.ProbeData(coverage, emptyMap(), players = players),
+        )
+        c.currentGain = -22f
+        c.sweepOnce()
+        assertEquals(listOf(9001), engines.map { it.session })
+        assertEquals(-22f, engines.single().lastGain)
+    }
+
+    @Test
+    fun `v22 phone dump decides real sessions and does not treat uids as sessions`() = runBlocking {
+        // The 14:15Z af_dump, taken after the reply had already ended. Live
+        // rows are the long-lived players; 5585/5609 survive only as dashed
+        // AT:: history on a removed MMAP thread and must not be sessions.
+        val dump = checkNotNull(javaClass.classLoader).getResource("v22-phone-af-dump.txt")!!.readText()
+        val coverage = AudioFlingerCoverage.parse(dump)!!
+        val sessions = AudioFlingerCoverage.allSessions(coverage)
+        for (real in listOf(1937, 401, 4729, 4305, 4977)) {
+            assertTrue("missing real session $real in $sessions", real in sessions)
+        }
+        for (uid in listOf(10164, 10217, 10369, 10387, 10185, 10345)) {
+            assertFalse("uid $uid was treated as a session: $sessions", uid in sessions)
+        }
+        assertFalse("historical mmap session must not be live", 5585 in sessions)
+        assertFalse(5609 in sessions)
+        val yt = coverage.threads.first { 401 in it.sessions }
+        assertEquals("AudioOut_15", yt.name)
+        assertFalse(yt.hasSession0Chain)
+        assertEquals("mixer", yt.route)
+        val primary = coverage.threads.first { it.hasSession0Chain }
+        assertEquals("AudioOut_D", primary.name)
+        val players = AudioFlingerCoverage.PlayerEvents.parsePlayers(dump)
+        val google = AudioFlingerCoverage.PlayerEvents.match(players, session = 5585, uid = 10185)
+        assertEquals("com.google.android.googlequicksearchbox", google?.pkg)
+        assertEquals("USAGE_MEDIA", google?.usage)
+        assertEquals(-1, google?.session)
+        val engines = mutableListOf<FakeEngine>()
+        val rep = Reporter()
+        val c = catcher(
+            engines,
+            PreampSessionCatcher.ProbeData(coverage, emptyMap(), players = players),
+            rep,
+        )
+        c.currentGain = -22f
+        c.sweepOnce()
+        assertTrue("paused tracks in the idle dump must not be attached: $engines", engines.isEmpty())
+        val seen = rep.events.filter { it.first == "player_seen" }
+            .associate { it.second["session"] to it.second["decision"] }
+        assertEquals("inactive", seen[401])
+        assertEquals("inactive", seen[1937])
+        assertFalse(seen.containsKey(10164))
+        assertFalse(seen.containsKey(10217))
     }
 
     @Test

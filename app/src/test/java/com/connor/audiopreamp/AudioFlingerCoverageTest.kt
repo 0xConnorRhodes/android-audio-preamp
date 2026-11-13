@@ -161,6 +161,64 @@ Output thread 0x1, name AudioOut_D, tid 1, type 0 (MIXER):
     }
 
     @Test
+    fun `v22 pixel rows keep the session and not the uid`() {
+        // Verbatim shapes from the 2026-11-13 14:15Z af_dump. The padded
+        // `pid/ uid` column made v22 report these uids as sessions, so
+        // usage (keyed by the real session) never matched.
+        val primary = AudioFlingerCoverage.parseTrackRow(
+            "S    104     no    7585/  10164    1937     205 S  0x600 00000001",
+        )
+        assertNotNull(primary)
+        assertEquals(1937, primary!!.session)
+        assertEquals(10164, primary.uid)
+        assertEquals(7585, primary.pid)
+        assertFalse(primary.active)
+
+        val youtube = AudioFlingerCoverage.parseTrackRow(
+            "415     no   10856/  10217     401    1060 P  0x400 00000001",
+        )
+        assertEquals(401, youtube!!.session)
+        assertEquals(10217, youtube.uid)
+        assertEquals(10856, youtube.pid)
+
+        val reply = AudioFlingerCoverage.parseTrackRow(
+            "yes    408   15836/  10185    5585    1047  r1 0x000",
+        )
+        assertEquals(5585, reply!!.session)
+        assertEquals(10185, reply.uid)
+        assertEquals(15836, reply.pid)
+        assertTrue(reply.active)
+    }
+
+    @Test
+    fun `v22 effect-client lines are not track rows`() {
+        // Verbatim af_row_diag noise from the 14:08Z test: the DynamicsProcessing
+        // client table ("Pid Priority Ctrl Locked"), not a track.
+        val line = "18219        0  yes    yes      0      0"
+        assertNull(AudioFlingerCoverage.parseTrackRow(line))
+        assertFalse(AudioFlingerCoverage.looksLikeTrackRow(line))
+    }
+
+    @Test
+    fun `mmap thread is a bypass and its session is not the uid`() {
+        val dump = """
+Output thread 0xb400007a634af480, name AudioMmapOut_45, tid 18814, type 5 (MMAP_PLAYBACK):
+  AudioStreamOut: 0xb400007aa34786f0 flags 0x4001 (AUDIO_OUTPUT_FLAG_DIRECT|AUDIO_OUTPUT_FLAG_MMAP_NOIRQ)
+  1 Tracks of which 1 are active
+    Active     Id Client(pid/uid) Session Port Id  S  Flags
+    yes    408   15836/  10185    5585    1047  r1 0x000
+  0 Effect Chains
+        """.trimIndent()
+        val c = AudioFlingerCoverage.parse(dump)!!
+        val t = c.threads.single()
+        assertEquals("AudioMmapOut_45", t.name)
+        assertEquals("mmap", t.route)
+        assertTrue(t.bypassesMixerEffects)
+        assertEquals(setOf(5585), t.sessions)
+        assertFalse(10185 in t.sessions)
+    }
+
+    @Test
     fun `phone noise rows are not flagged as unparsed rows`() {
         // Verbatim from the v20 af_row_diag event (2026-11-13 13:28Z):
         // these false positives drowned the diag channel.

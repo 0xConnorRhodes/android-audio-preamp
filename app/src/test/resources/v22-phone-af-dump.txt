@@ -1,0 +1,1192 @@
+# preamp-svc SRCHASH:22c8f46bc3ce54d989b05cfbc1f11ffb8470c1cbe0787fec1458d12af1f71591
+Output thread 0xb400007bb65b9790, name AudioOut_D, tid 2351, type 0 (MIXER):
+  I/O handle: 13
+  Standby: yes
+  Sample rate: 48000 Hz
+  HAL frame count: 480
+  HAL format: 0x5 (AUDIO_FORMAT_PCM_FLOAT)
+  HAL buffer size: 3840 bytes
+  Channel count: 2
+  Channel mask: 0x00000003 (front-left, front-right)
+  Processing format: 0x5 (AUDIO_FORMAT_PCM_FLOAT)
+  Processing frame size: 8 bytes
+  Pending config events: none
+  Output devices:  (Empty device types)
+  Input device: 0 (AUDIO_DEVICE_NONE)
+  Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+  Timestamp stats: n=5644 disc=23 cold=4 nRdy=29 err=135 rate=0.935266 jitterMs(ave=0.256672 std=7.87467 min=-307.743 max=208.115) localSR(47741.8, 0.000478522) correctedJitterMs(ave=0.253372 std=7.84245 min=-307.743 max=208.136)
+  Timestamp corrected: no
+  Last write occurred (msecs): 2750391
+  Master volume: 1.000000
+  Master mute: off
+  Mixer channel Mask: 0x3 (front-left, front-right)
+  Normal frame count: 960
+  Total writes: 3928
+  Delayed writes: 4
+  Blocked in write: no
+  Suspend count: 0
+  Fast track availMask=0xfe
+  Standby delay ns=3000000000
+  Hw supports pause: no
+  Hw paused: no
+  Flush pending: no
+  AudioStreamOut: 0xb400007aa3465280 flags 0x6 (AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_FAST)
+  Frames written: 3770880
+  Suspended frames: 0
+  PipeSink frames written: 3770880
+  Hal stream dump:
+    === YAML START (primary-playback) ===
+    Name: primary-playback
+    Workers:
+      Periodic worker:
+        Name: pw-primary-playback
+        Force update: false
+        Linked config IDs: []
+        Need to do A/V sync: true
+        Latency ms: 300
+        Spatial device:
+          Interface: 0xb40000737a0854f0
+          Name: bluetooth-a2dp-device
+        Supported latency modes: [FREE]
+        Current latency modes: FREE
+      Command worker:
+        Name: cw-primary-playback
+        Current state:
+          Type: STANDBY
+          Name: StreamOutStandbyState
+        Command:
+          Count: 7996
+          Last: !aidl >
+        Last reply: !aidl >
+        Start time:
+        - Diff(us): 68729
+    Stream:
+      Name: primary-playback
+      Port config ID: 400001
+      Is started: false
+      Latency in ms: 300
+      Interfaces: []
+      #: ===============================================================================
+      #: For full logs, please see `dumpsys android.hardware.audio.core.IModule/default`
+      #: ===============================================================================
+    Playback rate: !aidl >
+      AudioPlaybackRate{speed: 1.000000, pitch: 1.000000, timestretchMode: DEFAULT, fallbackMode: MUTE}
+    Latency mode: [FREE]
+    === YAML END (primary-playback) ===
+      Signal power history (resolution: 1000.0 ms):
+       11-12 18:46:05.636: [  -50.3 ] sum(-0.5)
+       11-12 18:46:17.966: [  -71.9  -52.1 ] sum(-2.3)
+       11-12 18:46:22.396: [  -36.8  -35.8  -36.6  -58.6 ] sum(18.2)
+       11-12 18:46:35.876: [  -34.3  -37.7  -35.5  -41.6  -38.2  -38.8  -47.4 ] sum(20.6)
+       11-12 18:47:08.007: [  -58.0  -59.0  -58.9  -52.8  -40.4  -40.8  -41.0  -40.1  -39.3  -40.5
+       11-12 18:47:18.007:    -41.2  -40.9  -40.0  -40.9  -41.9  -40.4  -40.8  -47.5  -60.2  -43.3
+       11-12 18:47:28.007:    -43.5  -37.3  -37.9  -41.2  -43.6  -37.6  -41.8  -53.2 ] sum(22.8)
+       11-12 19:11:32.844: [  -15.1 ] sum(34.7)
+       11-12 19:11:36.774: [  -25.9 ] sum(23.9)
+      Signal power history (resolution: 50.0 ms):
+       11-12 18:47:27.507:    -54.8  -51.2  -42.4  -40.4  -45.0  -47.3  -39.6  -39.0  -44.8  -43.6
+       11-12 18:47:28.007:    -45.5  -45.7  -42.5  -39.4  -39.0  -50.5  -54.0  -45.7  -37.6  -41.2
+       11-12 18:47:28.507:    -43.4  -44.5  -49.7  -56.5  -50.2  -57.2  -74.9  -79.9  -83.1  -38.6
+       11-12 18:47:29.007:    -39.1  -52.3  -44.2  -34.4  -37.0  -34.1  -41.0  -44.9  -35.5  -32.2
+       11-12 18:47:29.507:    -41.7  -36.9  -36.7  -35.7  -36.2  -36.6  -38.4  -38.7  -41.1  -49.0
+       11-12 18:47:30.007:    -50.3  -42.3  -37.7  -40.1  -42.8  -39.5  -57.8  -63.1  -38.8  -32.5
+       11-12 18:47:30.507:    -33.0  -37.3  -34.8  -36.9  -39.0  -36.8  -43.9  -36.9  -37.6  -40.8
+       11-12 18:47:31.007:    -38.5  -50.3  -65.4  -37.6  -37.3  -42.1  -67.3  -55.0  -41.6  -37.5
+       11-12 18:47:31.507:    -38.3  -47.7  -61.8  -64.8  -45.1  -37.5  -37.8  -38.5  -51.4  -53.4
+       11-12 18:47:32.007:    -39.5  -41.2  -47.5  -52.3  -46.8  -39.9  -34.0  -39.1  -63.4  -58.1
+       11-12 18:47:32.507:    -54.4  -60.5  -70.1  -72.7  -70.4  -78.6  -76.4  -75.4  -72.9  -61.6
+       11-12 18:47:33.007:    -36.1  -38.1  -40.4  -37.5  -35.1  -35.0  -35.6  -37.8  -56.0  -62.4
+       11-12 18:47:33.507:    -35.4  -33.6  -41.1  -40.6  -45.9  -47.9  -33.7  -37.2  -41.8  -39.0
+       11-12 18:47:34.007:    -42.8  -50.3  -44.0  -37.7  -37.6  -39.2  -39.8  -52.6  -49.7  -41.8
+       11-12 18:47:34.507:    -37.3  -42.7  -60.7  -50.4  -54.2  -55.5  -42.6  -38.9  -40.3  -44.0
+       11-12 18:47:35.007:    -46.5  -62.9  -55.6  -44.6  -47.0  -49.7  -54.6  -59.8  -76.1  -84.3 ] sum(18.8)
+       11-12 19:11:32.844: [  -69.4  -68.0  -30.3  -10.6   -8.2  -11.7  -10.9  -11.6  -12.9  -13.8
+       11-12 19:11:33.344:    -12.7  -18.9  -63.4 ] sum(34.7)
+       11-12 19:11:36.774: [  -77.7  -76.4  -38.6  -18.9  -16.3  -20.1  -22.9 ] sum(23.9)
+
+     -0.5 -|                                                                                                                                                                |             |
+     -8.2 -|                                                                                                                                                                |   *****     |
+    -15.8 -|                                                                                                                                                                |        **** |   **
+    -23.4 -|                                                                                                                                                                |             |     **
+    -31.0 -|                                 * *   *                   ** *                                 *                        *    *                                 |  *          |
+    -38.6 -|  **  **     **   **         **   * * * *********  *** *  *  * *** ****  ***  ***    ***  **   * *            ********  * **   ***   ****  **      **           |             |  *
+    -46.3 -|    **  *****    *  ***         *    *           *    *           *              *  *       * *                             **    * *     *  *    *  **  ***    |             |
+    -53.9 -|**             **      ***     *                  *                    *     *          **   *      *                 *            *     *     ***      *   *   |             |
+    -61.5 -|                                                        **                        **              ** *       *         *                      *        *     *  |            *|
+    -69.1 -|                                                                        *   *                         ***   *                                                   |**           |
+    -76.7 -|                          **                                                                             ***                                                  * |             |**
+    -84.3 -|                            *                                                                                                                                  *|             |
+    -92.0 -|                                                                                                                                                                |             |
+    -99.6 -|                                                                                                                                                                |             |
+           |______________________________________________________________________________________________________________________________________________________________________________________
+
+
+  Thread throttle time (msecs): 0
+  AudioMixer tracks: 104 
+  Master mono: on
+  Master balance: 0.000000 (0.000000)
+            numTracks=1 writeErrors=0 underruns=10 overruns=142
+            sampleRate=48000 frameCount=480 measuredWarmup=27.2 ms, warmupCycles=7
+            mixPeriod=10.00 ms latency=340.00 ms
+  Simple moving statistics over last 3.1 seconds:
+    wall clock time in ms per mix cycle:
+      mean=9.87 min=2.14 max=18.03 stddev=1.40
+    raw CPU load in us per mix cycle:
+      mean=174 min=0 max=434 stddev=48
+  Fast tracks: sMaxFastTracks=8 activeMask=0x1
+  Index Active Full Partial Empty  Recent Ready    Written
+      0    yes  685       0     0    full  1920    3768960
+      1     no    0       0     0    full     0          0
+      2     no    0       0     0    full     0          0
+      3     no    0       0     0    full     0          0
+      4     no    0       0     0    full     0          0
+      5     no    0       0     0    full     0          0
+      6     no    0       0     0    full     0          0
+      7     no    0       0     0    full     0          0
+Bluetooth latency modes are enabled
+HAL does support Bluetooth latency modes
+Supported latency modes: { FREE }
+
+  Normal mixer raw underrun counters: partial=0 empty=0
+  1 Tracks of which 0 are active
+    Type     Id Active Client(pid/uid) Session Port Id S  Flags   Format Chn mask  SRate x ST Usg CT  G db  L dB  R dB  VS dB  PortVol dB  PortMuted   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+       S    104     no    7585/  10164    1937     205 S  0x600 00000001 00000001  48000 1  1   d  4  -inf  -4.4  -4.4     0          -12       true 000068FC   6719       0 f         0        0      false        false  386.25 k
+  1 Effect Chains
+    1 effects for session 0
+	In buffer                               Out buffer                                 Active tracks:
+	0xb40000796345a220 -> 0xb40000796349c220   0xb40000796349c220 -> 0xb40000796345a220   0
+	Effect ID 763:
+		Session State Registered Internal Enabled Suspended:
+		00000   003   y          n        y       n
+		Descriptor:
+		- UUID: dcf01474-8982-11ec-a8a3-0242ac120002
+		- TYPE: 7261676f-6d75-7369-6364-28e2fd3ac39e
+		- apiVersion: 00020000
+		- flags: 00400050 (conn. mode: insert, insert pref: last, volume mgmt: implements control, input mode: not set, output mode: not set, offloadable)
+		- name: DynamicsProcessing
+		- implementor: The Android Open Source Project
+		1 Clients:
+			  Pid Priority Ctrl Locked client server
+			18219        0  yes    yes      0      0
+		Status Engine:
+		000    0xb4000079c3477910
+		- data: float
+		- Input configuration:
+			Buffer     Frames  Smp rate Channels Format
+			0xb40000796349c220 00960   48000    00000003      5 (AUDIO_FORMAT_PCM_FLOAT)
+		- Output configuration:
+			Buffer     Frames  Smp rate Channels Format
+			0xb40000796349c220 00960   48000    00000003      5 (AUDIO_FORMAT_PCM_FLOAT)
+		- HAL buffers:
+			In(0xb40000796345a220 -> 0xb40000796349c220) InConversion(nullptr) Out(0xb40000796349c220 -> 0xb40000796345a220) OutConversion(nullptr)
+	Effect ID 763 HAL dump:
+        EffectProxy (sub-effects):
+        [ACTIVE] - Handle: 0xb4000079c347b540, implementation UUID: e0e6539b-1781-7261-676f-6d7573696340
+        [INACTIVE] - Handle: 0xb4000079c347abb0, implementation UUID: 1bf15eb7-8f49-4fd8-8380-0767fd5680f3
+        DescriptorCapability: Capability{vendorExtension: VendorExtension{extension: AParcelableHolder}, range: Range{dynamicsProcessing: [DynamicsProcessingRange{min: DynamicsProcessing{engineArchitecture: EngineArchitecture{resolutionPreference: FAVOR_FREQUENCY_RESOLUTION, preferredProcessingDurationMs: 1.000000, preEqStage: StageEnablement{inUse: false, bandCount: 0}, postEqStage: StageEnablement{inUse: false, bandCount: 0}, mbcStage: StageEnablement{inUse: false, bandCount: 0}, limiterInUse: false}}, max: DynamicsProcessing{engineArchitecture: EngineArchitecture{resolutionPreference: FAVOR_FREQUENCY_RESOLUTION, preferredProcessingDurationMs: 10.000000, preEqStage: StageEnablement{inUse: true, bandCount: 32}, postEqStage: StageEnablement{inUse: true, bandCount: 32}, mbcStage: StageEnablement{inUse: true, bandCount: 32}, limiterInUse: true}}}, DynamicsProcessingRange{min: DynamicsProcessing{preEq: [ChannelConfig{channel: 0, enable: false}]}, max: DynamicsProcessing{preEq: [ChannelConfig{channel: 1, enable: true}]}}, DynamicsProcessingRange{min: DynamicsProcessing{postEq: [ChannelConfig{channel: 0, enable: false}]}, max: DynamicsProcessing{postEq: [ChannelConfig{channel: 1, enable: true}]}}, DynamicsProcessingRange{min: DynamicsProcessing{mbc: [ChannelConfig{channel: 0, enable: false}]}, max: DynamicsProcessing{mbc: [ChannelConfig{channel: 1, enable: true}]}}, DynamicsProcessingRange{min: DynamicsProcessing{preEqBand: [EqBandConfig{channel: 0, band: 0, enable: false, cutoffFrequencyHz: 0.000000, gainDb: -200.000000}]}, max: DynamicsProcessing{preEqBand: [EqBandConfig{channel: 1, band: 31, enable: true, cutoffFrequencyHz: 24000.000000, gainDb: 200.000000}]}}, DynamicsProcessingRange{min: DynamicsProcessing{postEqBand: [EqBandConfig{channel: 0, band: 0, enable: false, cutoffFrequencyHz: 0.000000, gainDb: -200.000000}]}, max: DynamicsProcessing{postEqBand: [EqBandConfig{channel: 1, band: 31, enable: true, cutoffFrequencyHz: 24000.000000, gainDb: 200.000000}]}}, DynamicsProcessingRange{min: DynamicsProcessing{mbcBand: [MbcBandConfig{channel: 0, band: 0, enable: false, cutoffFrequencyHz: 0.000000, attackTimeMs: 0.000000, releaseTimeMs: 0.000000, ratio: 1.000000, thresholdDb: -200.000000, kneeWidthDb: 0.000000, noiseGateThresholdDb: -200.000000, expanderRatio: 1.000000, preGainDb: -200.000000, postGainDb: -200.000000}]}, max: DynamicsProcessing{mbcBand: [MbcBandConfig{channel: 1, band: 31, enable: true, cutoffFrequencyHz: 24000.000000, attackTimeMs: 60000.000000, releaseTimeMs: 60000.000000, ratio: 50.000000, thresholdDb: 200.000000, kneeWidthDb: 100.000000, noiseGateThresholdDb: 200.000000, expanderRatio: 50.000000, preGainDb: 200.000000, postGainDb: 200.000000}]}}, DynamicsProcessingRange{min: DynamicsProcessing{inputGain: [InputGain{channel: 0, gainDb: -200.000000}]}, max: DynamicsProcessing{inputGain: [InputGain{channel: 1, gainDb: 200.000000}]}}, DynamicsProcessingRange{min: DynamicsProcessing{limiter: [LimiterConfig{channel: 0, enable: false, linkGroup: -1, attackTimeMs: 0.000000, releaseTimeMs: 0.000000, ratio: 1.000000, thresholdDb: -200.000000, postGainDb: -200.000000}]}, max: DynamicsProcessing{limiter: [LimiterConfig{channel: 1, enable: true, linkGroup: 2147483647, attackTimeMs: 60000.000000, releaseTimeMs: 60000.000000, ratio: 50.000000, thresholdDb: 200.000000, postGainDb: 200.000000}]}}]}}
+Output thread 0xb400007bb5e09790, name AudioOut_15, tid 2359, type 0 (MIXER):
+  I/O handle: 21
+  Standby: yes
+  Sample rate: 48000 Hz
+  HAL frame count: 1920
+  HAL format: 0x5 (AUDIO_FORMAT_PCM_FLOAT)
+  HAL buffer size: 15360 bytes
+  Channel count: 2
+  Channel mask: 0x00000003 (front-left, front-right)
+  Processing format: 0x5 (AUDIO_FORMAT_PCM_FLOAT)
+  Processing frame size: 8 bytes
+  Pending config events: none
+  Output devices: 0x2 (AUDIO_DEVICE_OUT_SPEAKER)
+  Input device: 0 (AUDIO_DEVICE_NONE)
+  Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+  Timestamp stats: n=473015 disc=334 cold=2 nRdy=0 err=243 rate=0.999999 jitterMs(ave=4.07499e-05 std=0.709055 min=-95.1954 max=208.795) localSR(48000.5, 3.78146e-09) correctedJitterMs(ave=0.000135751 std=0.119436 min=-95.1954 max=210.249)
+  Timestamp corrected: no
+  Last write occurred (msecs): 56309
+  Master volume: 1.000000
+  Master mute: off
+  Mixer channel Mask: 0x3 (front-left, front-right)
+  Normal frame count: 1920
+  Total writes: 471829
+  Delayed writes: 23
+  Blocked in write: no
+  Suspend count: 0
+  Fast track availMask=0xfe
+  Standby delay ns=3000000000
+  Hw supports pause: no
+  Hw paused: no
+  Flush pending: no
+  AudioStreamOut: 0xb400007aa3467620 flags 0x8 (AUDIO_OUTPUT_FLAG_DEEP_BUFFER)
+  Frames written: 905911680
+  Suspended frames: 0
+  Hal stream dump:
+    === YAML START (deep-buffer-playback) ===
+    Name: deep-buffer-playback
+    Workers:
+      Periodic worker:
+        Name: pw-deep-buffer-playback
+        Force update: false
+        Linked config IDs: []
+        Need to do A/V sync: true
+        Latency ms: 280
+        Spatial device:
+          Interface: 0xb40000737a0854f0
+          Name: bluetooth-a2dp-device
+        Supported latency modes: [FREE]
+        Current latency modes: FREE
+      Command worker:
+        Name: cw-deep-buffer-playback
+        Current state:
+          Type: STANDBY
+          Name: StreamOutStandbyState
+        Command:
+          Count: 485212
+          Last: !aidl >
+        Last reply: !aidl >
+        Start time:
+        - Diff(us): 128670
+    Stream:
+      Name: deep-buffer-playback
+      Port config ID: 400002
+      Is started: false
+      Latency in ms: 280
+      Interfaces: []
+      #: ===============================================================================
+      #: For full logs, please see `dumpsys android.hardware.audio.core.IModule/default`
+      #: ===============================================================================
+    Playback rate: !aidl >
+      AudioPlaybackRate{speed: 1.000000, pitch: 1.000000, timestretchMode: DEFAULT, fallbackMode: MUTE}
+    Latency mode: [FREE]
+    === YAML END (deep-buffer-playback) ===
+      Signal power history (resolution: 1000.0 ms):
+       11-13 08:11:23.382:    -37.6  -36.5  -37.6  -37.4  -39.7  -38.6  -39.5  -39.7  -40.6  -38.7
+       11-13 08:11:33.382:    -41.2  -39.5  -39.4  -39.9  -44.6  -39.8  -41.7  -44.2  -38.8  -40.5
+       11-13 08:11:43.382:    -38.6  -40.0  -39.3  -41.4  -39.5  -38.6  -41.5  -42.0  -38.8  -40.6
+       11-13 08:11:53.382:    -38.5  -39.4  -40.9  -40.0  -41.0  -38.8  -39.3  -40.2  -39.6  -39.4
+       11-13 08:12:03.382:    -40.5  -39.5  -40.6  -38.8  -39.2  -39.7  -38.5  -39.3  -40.1  -37.7
+       11-13 08:12:13.382:    -36.5  -41.7  -41.1  -39.5  -40.3  -40.0  -41.7  -39.1  -40.0  -38.9
+       11-13 08:12:23.382:    -40.0  -41.3  -38.5  -38.3  -38.1  -38.9  -37.5  -36.9  -38.7  -38.7
+       11-13 08:12:33.382:    -38.5  -37.9  -40.5  -41.5  -39.8  -41.3  -38.7  -40.0  -39.4  -38.0
+       11-13 08:12:43.382:    -38.5  -41.4  -39.6  -40.6  -39.1  -39.7  -39.6  -43.4  -40.9  -39.6
+       11-13 08:12:53.382:    -40.0  -40.4  -39.3  -38.2  -40.1  -40.8  -39.1  -40.1  -38.7  -37.8
+       11-13 08:13:03.382:    -38.3  -38.7  -39.4  -39.5  -40.4  -37.7  -41.2  -41.6  -37.9  -40.7
+       11-13 08:13:13.382:    -39.0  -39.1  -37.8  -39.7  -41.5  -39.4  -39.3  -41.7  -45.4  -38.6
+       11-13 08:13:23.382:    -40.3  -40.5  -40.9  -39.5  -40.1  -37.2  -41.3  -39.8  -39.5  -41.7
+       11-13 08:13:33.382:    -43.5  -43.5  -42.2  -39.7  -40.6  -36.9  -38.0  -39.8  -42.2  -41.6
+       11-13 08:13:43.382:    -42.4  -41.4  -42.0  -41.5  -39.5  -40.0  -41.5  -41.6  -44.0  -42.2
+       11-13 08:13:53.382:    -53.0  -41.3  -43.1  -39.1  -41.4  -39.4  -37.5  -41.1  -42.3  -38.9
+       11-13 08:14:03.382:    -41.5  -43.4  -43.4  -40.3  -41.3  -37.6  -37.8  -37.9  -42.2  -41.9
+       11-13 08:14:13.382:    -40.4  -42.6  -43.6  -41.9  -40.0  -40.0  -39.7  -42.8  -41.2  -41.2
+       11-13 08:14:23.382:    -40.9  -42.4  -42.4  -46.6  -40.6  -41.6  -41.9  -43.2  -40.8  -50.4 ] sum(32.7)
+      Signal power history (resolution: 50.0 ms):
+       11-13 08:14:23.182:    -39.1  -38.0  -40.6  -39.4  -38.4  -42.6  -42.0  -47.8  -44.6  -37.2
+       11-13 08:14:23.682:    -39.0  -45.0  -40.1  -51.2  -39.7  -38.4  -40.2  -43.8  -56.9  -47.7
+       11-13 08:14:24.182:    -36.1  -38.5  -50.2  -43.6  -41.1  -45.0  -47.4  -38.2  -46.0  -43.6
+       11-13 08:14:24.682:    -38.1  -42.9  -39.7  -37.9  -44.2  -64.3  -61.8  -63.9  -66.4  -69.8
+       11-13 08:14:25.182:    -55.0  -65.4  -48.4  -35.8  -39.0  -44.5  -53.6  -65.5  -68.2  -71.0
+       11-13 08:14:25.682:    -72.3  -72.7  -74.6  -46.6  -39.2  -39.4  -41.3  -45.8  -51.2  -37.7
+       11-13 08:14:26.182:    -44.2  -42.6  -36.3  -39.6  -52.2  -64.2  -72.3  -74.6  -79.0  -48.0
+       11-13 08:14:26.682:    -37.9  -39.3  -46.7  -64.8  -69.9  -73.1  -71.7  -71.1  -72.0  -72.4
+       11-13 08:14:27.182:    -72.5  -68.7  -59.9  -39.4  -35.2  -47.1  -43.0  -40.9  -47.5  -57.3
+       11-13 08:14:27.683:    -44.0  -55.1  -36.7  -52.5  -43.9  -36.8  -44.6  -39.9  -44.3  -40.1
+       11-13 08:14:28.182:    -37.1  -37.3  -40.9  -43.4  -39.9  -50.2  -43.1  -36.3  -48.8  -42.5
+       11-13 08:14:28.682:    -47.8  -43.3  -37.5  -39.1  -45.9  -44.9  -51.5  -61.9  -68.4  -39.6
+       11-13 08:14:29.182:    -37.0  -38.0  -44.7  -50.0  -63.4  -65.4  -68.2  -69.6  -70.5  -53.8
+       11-13 08:14:29.682:    -44.2  -39.9  -36.0  -37.0  -37.7  -37.1  -36.0  -41.6  -56.4  -63.5
+       11-13 08:14:30.182:    -73.0  -76.8  -73.7  -75.6  -72.1  -75.8  -58.6  -64.4  -47.9  -36.6
+       11-13 08:14:30.682:    -37.2  -44.1  -52.1  -56.7  -67.6  -73.2  -71.7  -72.3  -48.0  -38.2
+       11-13 08:14:31.182:    -36.9  -40.3  -53.5  -48.8  -43.9  -38.6  -37.4  -40.5  -43.8  -45.2
+       11-13 08:14:31.682:    -45.9  -45.9  -39.5  -37.7  -41.2  -37.1  -42.6  -50.5  -45.9  -42.6
+       11-13 08:14:32.182:    -38.2  -38.4  -41.2  -51.2  -60.8  -48.5  -41.8  -46.1  -43.4  -45.3 ] sum(17.6)
+
+    -30.9 -|
+    -35.2 -|         *          *                      *                  *                     *       *  *    **     *            *           ** **            **         *     *        *
+    -39.6 -|*****     * * ***    *  *  *  * **          *         ***  *   *      **           *   *         * *  * *       **     * *         *  *  *                     * *   * *    ***     ***
+    -44.0 -|     ** *  *     *     * *  ** *  *          *           *  **                        *   *   * * *    *  *  * *  **      *       *                    *            *   ****    * **      ****
+    -48.4 -|       *           *  *   *               *          *               *  *            *  *                *  * *            *                        *         *    *             *       *
+    -52.8 -|             *                                *           *     *                            *                      *            *                      *         *                    *
+    -57.1 -|                  *                     *                                                * *                                              *       *      *
+    -61.5 -|                                    *                                             *                                  *      *              *                                            *
+    -65.9 -|                                   * **  *     *                 *       *                                                   *                     *      *
+    -70.3 -|                                       *        ***               *       * **** *                                    *       ***               *           **
+    -74.7 -|                                                   **              *       *    *                                                           **** *         *
+    -79.0 -|                                                                    *
+    -83.4 -|
+    -87.8 -|
+           |______________________________________________________________________________________________________________________________________________________________________________________________
+
+
+  Thread throttle time (msecs): 2852
+  AudioMixer tracks: 358 415 
+  Master mono: on
+  Master balance: 0.000000 (balance 0 channelCount 2 volumes: 1 1)
+Bluetooth latency modes are enabled
+HAL does support Bluetooth latency modes
+Supported latency modes: { FREE }
+
+  Normal mixer raw underrun counters: partial=0 empty=0
+  4 Tracks of which 0 are active
+    Type     Id Active Client(pid/uid) Session Port Id S  Flags   Format Chn mask  SRate x ST Usg CT  G db  L dB  R dB  VS dB  PortVol dB  PortMuted   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+            415     no   10856/  10217     401    1060 P  0x400 00000001 00000003  48000 1  3   1  2  -inf     0     0     0            0      false 001B0300  24000   24000 A         0        0      false        false  876.76 k
+            334     no   26307/  10369    4729     850 I  0x000 00000001 00000003  44100 1  3   1  0  -inf     0     0     0         -inf      false 00000000  33075   33075 I         0        0      false        false       new
+            332     no   26307/  10369    4305     848 I  0x000 00000001 00000003  44100 1  3   1  0  -inf     0     0     0         -inf      false 00000000  33075   33075 I         0        0      false        false       new
+            358     no    8070/  10387    4977     932 P  0x400 00000001 00000003  44100 1  3   1  2  -inf     0     0     0            0      false 0005925C  33075   33075 A         0        0      false        false 1102.75 k
+  1 Effect Chains
+    1 effects for session 4721
+	In buffer         Out buffer                                 Active tracks:
+	0xb400007a134730a0   0xb400007a1346f080 -> 0xb400007a1345b040   0
+	Effect ID 611:
+		Session State Registered Internal Enabled Suspended:
+		04721   003   y          n        y       n
+		Descriptor:
+		- UUID: dcf01474-8982-11ec-a8a3-0242ac120002
+		- TYPE: 7261676f-6d75-7369-6364-28e2fd3ac39e
+		- apiVersion: 00020000
+		- flags: 00400050 (conn. mode: insert, insert pref: last, volume mgmt: implements control, input mode: not set, output mode: not set, offloadable)
+		- name: DynamicsProcessing
+		- implementor: The Android Open Source Project
+		1 Clients:
+			  Pid Priority Ctrl Locked client server
+			28171        0  yes    yes      0      0
+		Status Engine:
+		000    0xb4000079c3477b50
+		- data: float
+		- Input configuration:
+			Buffer     Frames  Smp rate Channels Format
+			0xb400007a134730a0 01920   48000    00000003      5 (AUDIO_FORMAT_PCM_FLOAT)
+		- Output configuration:
+			Buffer     Frames  Smp rate Channels Format
+			0xb400007a1346f080 01920   48000    00000003      5 (AUDIO_FORMAT_PCM_FLOAT)
+		- HAL buffers:
+			In(0xb400007a134730a0) InConversion(nullptr) Out(0xb400007a1346f080 -> 0xb400007a1345b040) OutConversion(nullptr)
+	Effect ID 611 HAL dump:
+        EffectProxy (sub-effects):
+        [ACTIVE] - Handle: 0xb4000079c347ec60, implementation UUID: e0e6539b-1781-7261-676f-6d7573696340
+        [INACTIVE] - Handle: 0xb4000079c347e7e0, implementation UUID: 1bf15eb7-8f49-4fd8-8380-0767fd5680f3
+        DescriptorCapability: Capability{vendorExtension: VendorExtension{extension: AParcelableHolder}, range: Range{dynamicsProcessing: [DynamicsProcessingRange{min: DynamicsProcessing{engineArchitecture: EngineArchitecture{resolutionPreference: FAVOR_FREQUENCY_RESOLUTION, preferredProcessingDurationMs: 1.000000, preEqStage: StageEnablement{inUse: false, bandCount: 0}, postEqStage: StageEnablement{inUse: false, bandCount: 0}, mbcStage: StageEnablement{inUse: false, bandCount: 0}, limiterInUse: false}}, max: DynamicsProcessing{engineArchitecture: EngineArchitecture{resolutionPreference: FAVOR_FREQUENCY_RESOLUTION, preferredProcessingDurationMs: 10.000000, preEqStage: StageEnablement{inUse: true, bandCount: 32}, postEqStage: StageEnablement{inUse: true, bandCount: 32}, mbcStage: StageEnablement{inUse: true, bandCount: 32}, limiterInUse: true}}}, DynamicsProcessingRange{min: DynamicsProcessing{preEq: [ChannelConfig{channel: 0, enable: false}]}, max: DynamicsProcessing{preEq: [ChannelConfig{channel: 1, enable: true}]}}, DynamicsProcessingRange{min: DynamicsProcessing{postEq: [ChannelConfig{channel: 0, enable: false}]}, max: DynamicsProcessing{postEq: [ChannelConfig{channel: 1, enable: true}]}}, DynamicsProcessingRange{min: DynamicsProcessing{mbc: [ChannelConfig{channel: 0, enable: false}]}, max: DynamicsProcessing{mbc: [ChannelConfig{channel: 1, enable: true}]}}, DynamicsProcessingRange{min: DynamicsProcessing{preEqBand: [EqBandConfig{channel: 0, band: 0, enable: false, cutoffFrequencyHz: 0.000000, gainDb: -200.000000}]}, max: DynamicsProcessing{preEqBand: [EqBandConfig{channel: 1, band: 31, enable: true, cutoffFrequencyHz: 24000.000000, gainDb: 200.000000}]}}, DynamicsProcessingRange{min: DynamicsProcessing{postEqBand: [EqBandConfig{channel: 0, band: 0, enable: false, cutoffFrequencyHz: 0.000000, gainDb: -200.000000}]}, max: DynamicsProcessing{postEqBand: [EqBandConfig{channel: 1, band: 31, enable: true, cutoffFrequencyHz: 24000.000000, gainDb: 200.000000}]}}, DynamicsProcessingRange{min: DynamicsProcessing{mbcBand: [MbcBandConfig{channel: 0, band: 0, enable: false, cutoffFrequencyHz: 0.000000, attackTimeMs: 0.000000, releaseTimeMs: 0.000000, ratio: 1.000000, thresholdDb: -200.000000, kneeWidthDb: 0.000000, noiseGateThresholdDb: -200.000000, expanderRatio: 1.000000, preGainDb: -200.000000, postGainDb: -200.000000}]}, max: DynamicsProcessing{mbcBand: [MbcBandConfig{channel: 1, band: 31, enable: true, cutoffFrequencyHz: 24000.000000, attackTimeMs: 60000.000000, releaseTimeMs: 60000.000000, ratio: 50.000000, thresholdDb: 200.000000, kneeWidthDb: 100.000000, noiseGateThresholdDb: 200.000000, expanderRatio: 50.000000, preGainDb: 200.000000, postGainDb: 200.000000}]}}, DynamicsProcessingRange{min: DynamicsProcessing{inputGain: [InputGain{channel: 0, gainDb: -200.000000}]}, max: DynamicsProcessing{inputGain: [InputGain{channel: 1, gainDb: 200.000000}]}}, DynamicsProcessingRange{min: DynamicsProcessing{limiter: [LimiterConfig{channel: 0, enable: false, linkGroup: -1, attackTimeMs: 0.000000, releaseTimeMs: 0.000000, ratio: 1.000000, thresholdDb: -200.000000, postGainDb: -200.000000}]}, max: DynamicsProcessing{limiter: [LimiterConfig{channel: 1, enable: true, linkGroup: 2147483647, attackTimeMs: 60000.000000, releaseTimeMs: 60000.000000, ratio: 50.000000, thresholdDb: 200.000000, postGainDb: 200.000000}]}}]}}
+Output thread 0xb400007bb4d29790, name AudioOut_25, tid 2371, type 0 (MIXER):
+  I/O handle: 37
+  Standby: yes
+  Sample rate: 48000 Hz
+  HAL frame count: 480
+  HAL format: 0x1 (AUDIO_FORMAT_PCM_16_BIT)
+  HAL buffer size: 2880 bytes
+  Channel count: 2
+  Channel mask: 0x00000003 (front-left, front-right)
+  Processing format: 0x5 (AUDIO_FORMAT_PCM_FLOAT)
+  Processing frame size: 12 bytes
+  Pending config events: none
+  Output devices: 0x2 (AUDIO_DEVICE_OUT_SPEAKER)
+  Input device: 0 (AUDIO_DEVICE_NONE)
+  Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+  Timestamp stats: n=0 disc=0 cold=0 nRdy=0 err=1 jitterMs(unavail) localSR(nan, nan) correctedJitterMs(unavail)
+  Timestamp corrected: no
+  Master volume: 1.000000
+  Master mute: off
+  Mixer channel Mask: 0x3 (front-left, front-right)
+  Haptic channel mask: 0x20000000 (haptic-A)
+  Normal frame count: 960
+  Total writes: 0
+  Delayed writes: 0
+  Blocked in write: no
+  Suspend count: 0
+  Fast track availMask=0xfe
+  Standby delay ns=3000000000
+  Hw supports pause: no
+  Hw paused: no
+  Flush pending: no
+  AudioStreamOut: 0xb400007aa3467f30 flags 0 (AUDIO_OUTPUT_FLAG_NONE)
+  Frames written: 0
+  Suspended frames: 0
+  PipeSink frames written: 0
+  Hal stream dump:
+    === YAML START (haptic-playback) ===
+    Name: haptic-playback
+    Workers:
+      Periodic worker:
+        Name: pw-haptic-playback
+        Force update: false
+        Linked config IDs: []
+        Need to do A/V sync: true
+        Latency ms: -1
+        Supported latency modes: [FREE]
+        Current latency modes: FREE
+      Command worker:
+        Name: cw-haptic-playback
+        Current state:
+          Type: STANDBY
+          Name: StreamOutStandbyState
+        Command:
+          Count: 0
+          Last: !aidl >
+        Last reply: !aidl >
+        Start time:
+          []
+    Stream:
+      Name: haptic-playback
+      Port config ID: 400004
+      Is started: false
+      Latency in ms: 0
+      Interfaces: []
+      #: ===============================================================================
+      #: For full logs, please see `dumpsys android.hardware.audio.core.IModule/default`
+      #: ===============================================================================
+    Playback rate: !aidl >
+      AudioPlaybackRate{speed: 1.000000, pitch: 1.000000, timestretchMode: DEFAULT, fallbackMode: MUTE}
+    Latency mode: [FREE]
+    === YAML END (haptic-playback) ===
+      Signal power history: (none)
+      Signal power history: (none)
+  Thread throttle time (msecs): 0
+  AudioMixer tracks: 
+  Master mono: on
+  Master balance: 0.000000 (0.000000)
+            numTracks=0 writeErrors=0 underruns=0 overruns=0
+            sampleRate=0 frameCount=0 measuredWarmup=0 ms, warmupCycles=0
+            mixPeriod=nan ms latency=0.00 ms
+  Fast tracks: sMaxFastTracks=8 activeMask=0
+  Index Active Full Partial Empty  Recent Ready    Written
+      0     no    0       0     0    full     0          0
+      1     no    0       0     0    full     0          0
+      2     no    0       0     0    full     0          0
+      3     no    0       0     0    full     0          0
+      4     no    0       0     0    full     0          0
+      5     no    0       0     0    full     0          0
+      6     no    0       0     0    full     0          0
+      7     no    0       0     0    full     0          0
+Bluetooth latency modes are enabled
+HAL does support Bluetooth latency modes
+Supported latency modes: { FREE }
+
+  Normal mixer raw underrun counters: partial=0 empty=0
+  0 Tracks
+  0 Effect Chains
+Output thread 0xb400007bb3e13790, name AudioOut_2D, tid 2384, type 0 (MIXER):
+  I/O handle: 45
+  Standby: yes
+  Sample rate: 48000 Hz
+  HAL frame count: 240
+  HAL format: 0x3 (AUDIO_FORMAT_PCM_32_BIT)
+  HAL buffer size: 1920 bytes
+  Channel count: 2
+  Channel mask: 0x00000003 (front-left, front-right)
+  Processing format: 0x5 (AUDIO_FORMAT_PCM_FLOAT)
+  Processing frame size: 8 bytes
+  Pending config events: none
+  Output devices: 0x2 (AUDIO_DEVICE_OUT_SPEAKER)
+  Input device: 0 (AUDIO_DEVICE_NONE)
+  Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+  Timestamp stats: n=0 disc=0 cold=0 nRdy=0 err=1 jitterMs(unavail) localSR(nan, nan) correctedJitterMs(unavail)
+  Timestamp corrected: no
+  Master volume: 1.000000
+  Master mute: off
+  Mixer channel Mask: 0x3 (front-left, front-right)
+  Normal frame count: 960
+  Total writes: 0
+  Delayed writes: 0
+  Blocked in write: no
+  Suspend count: 0
+  Fast track availMask=0xfe
+  Standby delay ns=3000000000
+  Hw supports pause: no
+  Hw paused: no
+  Flush pending: no
+  AudioStreamOut: 0xb400007aa3467c10 flags 0x104 (AUDIO_OUTPUT_FLAG_FAST|AUDIO_OUTPUT_FLAG_RAW)
+  Frames written: 0
+  Suspended frames: 0
+  PipeSink frames written: 0
+  Hal stream dump:
+    === YAML START (raw-playback) ===
+    Name: raw-playback
+    Workers:
+      Periodic worker:
+        Name: pw-raw-playback
+        Force update: false
+        Linked config IDs: []
+        Need to do A/V sync: true
+        Latency ms: -1
+        Supported latency modes: [FREE]
+        Current latency modes: FREE
+      Command worker:
+        Name: cw-raw-playback
+        Current state:
+          Type: STANDBY
+          Name: StreamOutStandbyState
+        Command:
+          Count: 0
+          Last: !aidl >
+        Last reply: !aidl >
+        Start time:
+          []
+    Stream:
+      Name: raw-playback
+      Port config ID: 400005
+      Is started: false
+      Latency in ms: 0
+      Interfaces: [Dual mono interface]
+      #: ===============================================================================
+      #: For full logs, please see `dumpsys android.hardware.audio.core.IModule/default`
+      #: ===============================================================================
+    Playback rate: !aidl >
+      AudioPlaybackRate{speed: 1.000000, pitch: 1.000000, timestretchMode: DEFAULT, fallbackMode: MUTE}
+    Latency mode: [FREE]
+    === YAML END (raw-playback) ===
+      Signal power history: (none)
+      Signal power history: (none)
+  Thread throttle time (msecs): 0
+  AudioMixer tracks: 
+  Master mono: on
+  Master balance: 0.000000 (0.000000)
+            numTracks=0 writeErrors=0 underruns=0 overruns=0
+            sampleRate=0 frameCount=0 measuredWarmup=0 ms, warmupCycles=0
+            mixPeriod=nan ms latency=0.00 ms
+  Fast tracks: sMaxFastTracks=8 activeMask=0
+  Index Active Full Partial Empty  Recent Ready    Written
+      0     no    0       0     0    full     0          0
+      1     no    0       0     0    full     0          0
+      2     no    0       0     0    full     0          0
+      3     no    0       0     0    full     0          0
+      4     no    0       0     0    full     0          0
+      5     no    0       0     0    full     0          0
+      6     no    0       0     0    full     0          0
+      7     no    0       0     0    full     0          0
+Bluetooth latency modes are enabled
+HAL does support Bluetooth latency modes
+Supported latency modes: { FREE }
+
+  Normal mixer raw underrun counters: partial=0 empty=0
+  0 Tracks
+  0 Effect Chains
+Output thread 0xb400007bb3009790, name AudioOut_35, tid 2390, type 0 (MIXER):
+  I/O handle: 53
+  Standby: yes
+  Sample rate: 48000 Hz
+  HAL frame count: 480
+  HAL format: 0x1 (AUDIO_FORMAT_PCM_16_BIT)
+  HAL buffer size: 1920 bytes
+  Channel count: 2
+  Channel mask: 0x00000003 (front-left, front-right)
+  Processing format: 0x5 (AUDIO_FORMAT_PCM_FLOAT)
+  Processing frame size: 8 bytes
+  Pending config events: none
+  Output devices:  (Empty device types)
+  Input device: 0 (AUDIO_DEVICE_NONE)
+  Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+  Timestamp stats: n=21275 disc=13 cold=4 nRdy=2 err=25 rate=0.99602 jitterMs(ave=0.00229138 std=0.445426 min=-9.22237 max=9.15633) localSR(47872.3, 6.38498e-06) correctedJitterMs(ave=0.000634891 std=0.0558263 min=-0.787638 max=1.21212)
+  Timestamp corrected: no
+  Last write occurred (msecs): 23540402
+  Master volume: 1.000000
+  Master mute: off
+  Mixer channel Mask: 0x3 (front-left, front-right)
+  Normal frame count: 960
+  Total writes: 21034
+  Delayed writes: 0
+  Blocked in write: no
+  Suspend count: 0
+  Fast track availMask=0xfe
+  Standby delay ns=3000000000
+  Hw supports pause: no
+  Hw paused: no
+  Flush pending: no
+  AudioStreamOut: 0xb400007aa3467a80 flags 0x8000 (AUDIO_OUTPUT_FLAG_VOIP_RX)
+  Frames written: 20192640
+  Suspended frames: 0
+  PipeSink frames written: 20192640
+  Hal stream dump:
+    === YAML START (voip-playback) ===
+    Name: voip-playback
+    Workers:
+      Periodic worker:
+        Name: pw-voip-playback
+        Force update: false
+        Linked config IDs: []
+        Need to do A/V sync: false
+        Latency ms: 1
+        Spatial device:
+          Interface: 0xb40000737a0854f0
+          Name: bluetooth-sco-headset
+        Supported latency modes: [FREE]
+        Current latency modes: FREE
+      Command worker:
+        Name: cw-voip-playback
+        Current state:
+          Type: STANDBY
+          Name: StreamOutStandbyState
+        Command:
+          Count: 42152
+          Last: !aidl >
+        Last reply: !aidl >
+        Start time:
+        - Diff(us): 120557
+    Stream:
+      Name: voip-playback
+      Port config ID: 400006
+      Is started: false
+      Latency in ms: 0
+      Interfaces: [Volume control interface]
+      #: ===============================================================================
+      #: For full logs, please see `dumpsys android.hardware.audio.core.IModule/default`
+      #: ===============================================================================
+    Playback rate: !aidl >
+      AudioPlaybackRate{speed: 1.000000, pitch: 1.000000, timestretchMode: DEFAULT, fallbackMode: MUTE}
+    Latency mode: [FREE]
+    === YAML END (voip-playback) ===
+      Signal power history (resolution: 1000.0 ms):
+       11-12 18:43:09.638:   -106.1  -21.3  -20.0  -21.0  -29.6  -28.3  -21.3  -22.5  -26.9  -84.6
+       11-12 18:43:19.638:   -106.4  -25.3  -23.9  -18.6  -22.0  -29.5  -24.1  -20.0  -20.5  -21.6
+       11-12 18:43:29.638:    -20.3  -21.1  -20.1  -20.7  -20.2  -22.1  -34.0  -19.0  -22.5  -22.3
+       11-12 18:43:39.639:    -19.9  -28.3  -22.2  -20.7  -21.6  -20.7  -21.2  -22.8  -27.1  -18.3
+       11-12 18:43:49.638:    -20.5  -25.6  -22.9  -25.7  -50.1 -106.4 -107.0 -114.0 -107.5 -106.6
+       11-12 18:43:59.638:   -107.5 -106.5 -106.7 -107.0 -106.5  -25.4  -21.0  -20.7  -21.7  -26.6
+       11-12 18:44:09.638:    -18.9  -19.3  -19.3  -21.8  -18.3  -20.1  -22.0  -28.5  -24.9  -20.0
+       11-12 18:44:19.638:    -20.6  -23.4  -21.1  -19.2  -19.3  -25.0  -40.9 -105.9 -106.1 -107.4 ] sum(46.2)
+       11-12 18:44:31.298: [ -118.4 -107.8 -106.5 -107.0 -107.0 -106.5 -106.7 -106.8 -106.3 -106.8
+       11-12 18:44:41.300:   -106.6 -107.2 -106.5 -107.0 -107.3 -107.0 -106.3 -106.6 -106.5 -107.5
+       11-12 18:44:51.298:   -107.0 -107.0  -23.1  -19.0  -21.5  -21.6  -22.8  -24.6  -27.9  -90.5
+       11-12 18:45:01.298:   -106.4 -107.3 -107.0 -106.9 -106.9 -106.8 -106.9 -107.2 -107.7 -107.1
+       11-12 18:45:11.297:   -107.2 -107.2 -106.5  -20.3  -19.1  -21.5  -19.6  -23.5  -22.5  -26.5
+       11-12 18:45:21.297:    -19.1  -20.0  -24.5  -29.0  -18.8  -21.4  -24.5  -19.3  -22.6  -23.6
+       11-12 18:45:31.297:    -22.0  -23.7  -25.8  -24.9  -19.5  -21.8  -27.9  -19.0  -19.9  -24.1
+       11-12 18:45:41.297:    -21.0  -19.7  -24.4  -19.0  -21.0  -24.9  -24.1  -28.8  -29.4  -19.9
+       11-12 18:45:51.297:    -22.6  -25.2  -23.7  -23.6  -18.5  -21.3  -23.6  -27.3 -106.2 -106.1
+       11-12 18:46:01.298:   -105.9 -107.5 -106.9 -106.8 -106.9 -106.9 -108.8 ] sum(45.1)
+       11-12 18:46:09.488: [ -107.2  -18.1  -19.1  -24.0  -25.2  -16.1  -87.1 ] sum(37.6)
+      Signal power history (resolution: 50.0 ms):
+       11-12 18:46:05.477:   -106.5 -107.6 -105.5 -105.9 -110.9 -109.3 -105.2 -107.7 -107.4 -106.3
+       11-12 18:46:05.978:   -105.0 -108.5 -108.1 -109.8 -109.3 -106.0 -105.5 -106.0 -103.3 -105.4
+       11-12 18:46:06.478:   -106.3 -109.2 -107.9 -105.7 -108.9 -108.9 -110.1 -106.3 -106.3 -108.8
+       11-12 18:46:06.978:   -109.3 -109.3 -108.8 -107.2 -107.1 -105.8 -104.2 -108.1 -112.4 -107.1
+       11-12 18:46:07.477:   -104.7 -107.0 -108.8 -105.7 -106.0 -105.0 -110.9 -107.5 -106.7 -111.8 ] sum(-53.2)
+       11-12 18:46:08.047: [ -121.1 ] sum(-84.3)
+       11-12 18:46:09.488: [ -108.5 -106.9 -106.6 -105.3 -109.3 -105.7 -106.6 -105.5 -112.4 -110.3
+       11-12 18:46:09.987:   -105.6 -106.3 -107.5 -108.5 -106.3 -109.2 -106.4 -113.3 -106.9 -106.0
+       11-12 18:46:10.487:   -107.5 -105.1 -107.6 -105.0  -39.0  -18.8  -17.8  -17.7  -16.7  -14.2
+       11-12 18:46:10.988:    -18.3  -17.7  -17.4  -16.3  -16.9  -17.4  -16.7  -15.3  -16.5  -16.6
+       11-12 18:46:11.502:    -17.0  -17.1  -17.9  -21.5  -26.6  -26.9  -17.3  -14.7  -13.8  -21.0
+       11-12 18:46:11.987:    -29.9  -23.1  -17.2  -19.2  -20.8  -20.3  -28.8  -21.8  -18.9  -25.1
+       11-12 18:46:12.487:    -39.0  -26.7  -23.1  -24.6  -29.5  -55.0  -54.9  -50.1  -50.6  -51.0
+       11-12 18:46:12.987:    -53.5  -30.4  -17.6  -25.5  -20.4  -20.6  -24.0  -21.4  -20.7  -20.5
+       11-12 18:46:13.487:    -21.7  -53.8  -24.1  -20.1  -28.5  -25.8  -25.4  -31.0  -23.8  -21.3
+       11-12 18:46:13.988:    -24.0  -42.2  -23.4  -29.1  -27.2  -32.2  -24.2  -25.2  -29.9  -36.3
+       11-12 18:46:14.488:    -37.8  -43.3  -48.5  -69.0  -76.8  -76.7  -78.5  -95.7 -112.4 -112.4
+       11-12 18:46:14.987:   -111.6  -40.7  -16.4   -9.2   -8.5   -9.4  -11.2  -18.9  -31.1  -67.8
+       11-12 18:46:15.487:    -75.0  -82.3  -91.0 -108.3 ] sum(37.6)
+
+      2.7 -|                                                  | |
+     -8.5 -|                                                  | |                                                *                                                                ****
+    -19.8 -|                                                  | |                         *******************  ** * ***** ***  **        * ******* **  * *** *   **              *    *
+    -31.0 -|                                                  | |                                            **    *     *    *  *      * *          ** *     ***  **                  *
+    -42.3 -|                                                  | |                        *                                   *                              *        **         *
+    -53.6 -|                                                  | |                                                                 ******          *                    *
+    -64.8 -|                                                  | |                                                                                                       *               *
+    -76.1 -|                                                  | |                                                                                                        ***             *
+    -87.3 -|                                                  | |                                                                                                                         **
+    -98.6 -|                  *                               | |                                                                                                           *
+   -109.8 -|****************** *******************************| |************************                                                                                    ***            *
+   -121.1 -|                                                  |*|
+   -132.4 -|                                                  | |
+   -143.6 -|                                                  | |
+           |_________________________________________________________________________________________________________________________________________________________________________________
+
+
+  Thread throttle time (msecs): 5
+  AudioMixer tracks: 
+  Master mono: on
+  Master balance: 0.000000 (0.000000)
+            numTracks=1 writeErrors=0 underruns=39 overruns=737
+            sampleRate=48000 frameCount=480 measuredWarmup=27.8 ms, warmupCycles=7
+            mixPeriod=10.00 ms latency=40.00 ms
+  Simple moving statistics over last 299.6 seconds:
+    wall clock time in ms per mix cycle:
+      mean=9.85 min=0.25 max=34.88 stddev=1.47
+    raw CPU load in us per mix cycle:
+      mean=237 min=0 max=1019 stddev=55
+  Distribution of mix cycle times in ms for the tails (> ~3 stddev outliers):
+    left tail: mean=0.37 min=0.25 max=0.40 stddev=0.04
+    right tail: mean=21.27 min=17.68 max=34.88 stddev=4.58
+  Fast tracks: sMaxFastTracks=8 activeMask=0x1
+  Index Active Full Partial Empty  Recent Ready    Written
+      0    yes   81       0    64    full  1920   20190720
+      1     no    0       0     0    full     0          0
+      2     no    0       0     0    full     0          0
+      3     no    0       0     0    full     0          0
+      4     no    0       0     0    full     0          0
+      5     no    0       0     0    full     0          0
+      6     no    0       0     0    full     0          0
+      7     no    0       0     0    full     0          0
+Bluetooth latency modes are enabled
+HAL does support Bluetooth latency modes
+Supported latency modes: { FREE }
+
+  Normal mixer raw underrun counters: partial=0 empty=64
+  0 Tracks
+  0 Effect Chains
+Output thread 0xb400007bafa34790, name AudioOut_45, tid 2407, type 0 (MIXER):
+  I/O handle: 69
+  Standby: yes
+  Sample rate: 48000 Hz
+  HAL frame count: 480
+  HAL format: 0x1 (AUDIO_FORMAT_PCM_16_BIT)
+  HAL buffer size: 1920 bytes
+  Channel count: 2
+  Channel mask: 0x00000003 (front-left, front-right)
+  Processing format: 0x5 (AUDIO_FORMAT_PCM_FLOAT)
+  Processing frame size: 8 bytes
+  Pending config events: none
+  Output devices: 0x10000 (AUDIO_DEVICE_OUT_TELEPHONY_TX)
+  Input device: 0 (AUDIO_DEVICE_NONE)
+  Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+  Timestamp stats: n=0 disc=0 cold=0 nRdy=0 err=1 jitterMs(unavail) localSR(nan, nan) correctedJitterMs(unavail)
+  Timestamp corrected: no
+  Master volume: 1.000000
+  Master mute: off
+  Mixer channel Mask: 0x3 (front-left, front-right)
+  Normal frame count: 960
+  Total writes: 0
+  Delayed writes: 0
+  Blocked in write: no
+  Suspend count: 0
+  Fast track availMask=0xfe
+  Standby delay ns=3000000000
+  Hw supports pause: no
+  Hw paused: no
+  Flush pending: no
+  AudioStreamOut: 0xb400007aa34692e0 flags 0x10000 (AUDIO_OUTPUT_FLAG_INCALL_MUSIC)
+  Frames written: 0
+  Suspended frames: 0
+  PipeSink frames written: 0
+  Hal stream dump:
+    === YAML START (in-call-playback) ===
+    Name: in-call-playback
+    Workers:
+      Periodic worker:
+        Name: pw-in-call-playback
+        Force update: false
+        Linked config IDs: []
+        Need to do A/V sync: true
+        Latency ms: -1
+        Supported latency modes: [FREE]
+        Current latency modes: FREE
+      Command worker:
+        Name: cw-in-call-playback
+        Current state:
+          Type: STANDBY
+          Name: StreamOutStandbyState
+        Command:
+          Count: 0
+          Last: !aidl >
+        Last reply: !aidl >
+        Start time:
+          []
+    Stream:
+      Name: in-call-playback
+      Port config ID: 400008
+      Is started: false
+      Latency in ms: 0
+      Interfaces: []
+      #: ===============================================================================
+      #: For full logs, please see `dumpsys android.hardware.audio.core.IModule/default`
+      #: ===============================================================================
+    Playback rate: !aidl >
+      AudioPlaybackRate{speed: 1.000000, pitch: 1.000000, timestretchMode: DEFAULT, fallbackMode: MUTE}
+    Latency mode: [FREE]
+    === YAML END (in-call-playback) ===
+      Signal power history: (none)
+      Signal power history: (none)
+  Thread throttle time (msecs): 0
+  AudioMixer tracks: 
+  Master mono: on
+  Master balance: 0.000000 (0.000000)
+            numTracks=0 writeErrors=0 underruns=0 overruns=0
+            sampleRate=0 frameCount=0 measuredWarmup=0 ms, warmupCycles=0
+            mixPeriod=nan ms latency=0.00 ms
+  Fast tracks: sMaxFastTracks=8 activeMask=0
+  Index Active Full Partial Empty  Recent Ready    Written
+      0     no    0       0     0    full     0          0
+      1     no    0       0     0    full     0          0
+      2     no    0       0     0    full     0          0
+      3     no    0       0     0    full     0          0
+      4     no    0       0     0    full     0          0
+      5     no    0       0     0    full     0          0
+      6     no    0       0     0    full     0          0
+      7     no    0       0     0    full     0          0
+Bluetooth latency modes are enabled
+HAL does support Bluetooth latency modes
+Supported latency modes: { FREE }
+
+  Normal mixer raw underrun counters: partial=0 empty=0
+  0 Tracks
+  0 Effect Chains
+Output thread 0xb400007bafbba780, name AudioOut_48D, tid 27643, type 7 (SPATIALIZER):
+  I/O handle: 1165
+  Standby: yes
+  Sample rate: 48000 Hz
+  HAL frame count: 480
+  HAL format: 0x5 (AUDIO_FORMAT_PCM_FLOAT)
+  HAL buffer size: 11520 bytes
+  Channel count: 6
+  Channel mask: 0x0000003f (front-left, front-right, front-center, low-frequency, back-left, back-right)
+  Processing format: 0x5 (AUDIO_FORMAT_PCM_FLOAT)
+  Processing frame size: 24 bytes
+  Pending config events: none
+  Output devices: 0x80 (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP)
+  Input device: 0 (AUDIO_DEVICE_NONE)
+  Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+  Timestamp stats: n=0 disc=0 cold=0 nRdy=0 err=1 jitterMs(unavail) localSR(nan, nan) correctedJitterMs(unavail)
+  Timestamp corrected: no
+  Master volume: 1.000000
+  Master mute: off
+  Mixer channel Mask: 0x3f (front-left, front-right, front-center, low-frequency, back-left, back-right)
+  Normal frame count: 480
+  Total writes: 0
+  Delayed writes: 0
+  Blocked in write: no
+  Suspend count: 0
+  Fast track availMask=0xfe
+  Standby delay ns=3000000000
+  Hw supports pause: no
+  Hw paused: no
+  Flush pending: no
+  AudioStreamOut: 0xb400007aa3474f50 flags 0x40000 (AUDIO_OUTPUT_FLAG_SPATIALIZER)
+  Frames written: 0
+  Suspended frames: 0
+  Hal stream dump:
+    === YAML START (spatializer-offload-playback) ===
+    Name: spatializer-offload-playback
+    Workers:
+      Periodic worker:
+        Name: pw-spatializer-offload-playback
+        Force update: false
+        Linked config IDs: []
+        Need to do A/V sync: true
+        Latency ms: -1
+        Supported latency modes: [FREE]
+        Current latency modes: FREE
+      Command worker:
+        Name: cw-spatializer-offload-playback
+        Current state:
+          Type: STANDBY
+          Name: StreamOutStandbyState
+        Command:
+          Count: 1
+          Last: !aidl >
+        Last reply: !aidl >
+        Start time:
+          []
+    Stream:
+      Name: spatializer-offload-playback
+      Port config ID: 400565
+      Is started: false
+      Latency in ms: 0
+      Interfaces: []
+      #: ===============================================================================
+      #: For full logs, please see `dumpsys android.hardware.audio.core.IModule/default`
+      #: ===============================================================================
+    Playback rate: !aidl >
+      AudioPlaybackRate{speed: 1.000000, pitch: 1.000000, timestretchMode: DEFAULT, fallbackMode: MUTE}
+    Latency mode: [FREE]
+    === YAML END (spatializer-offload-playback) ===
+      Signal power history: (none)
+      Signal power history: (none)
+  Thread throttle time (msecs): 0
+  AudioMixer tracks: 
+  Master mono: on
+  Master balance: 0.000000 (balance 0 channelCount 6 volumes: 1 1 1 1 1 1)
+Bluetooth latency modes are enabled
+HAL does support Bluetooth latency modes
+Supported latency modes: { FREE }
+
+  Normal mixer raw underrun counters: partial=0 empty=0
+  0 Tracks
+  1 Effect Chains
+    1 effects for session -1
+	In buffer                               Out buffer                                 Active tracks:
+	0xb400007a634a6be0 -> 0xb400007a6348d1c0   0xb400007a634ac700 -> 0xb400007a634af480   0
+	Effect ID 795:
+		Session State Registered Internal Enabled Suspended:
+		-0001   000   y          n        n       n
+		Descriptor:
+		- UUID: 6507a0e2-a9bd-44ca-9116-b740a284ee5f
+		- TYPE: ccd4cf09-a79d-46c2-9aae-06a1698d6c8f
+		- apiVersion: 00020000
+		- flags: 00400208 (conn. mode: insert, insert pref: first, volume mgmt: none, device indication: requires updates, input mode: not set, output mode: not set, offloadable)
+		- name: Decibel Spatializer Library
+		- implementor: Google Pixel
+		1 Clients:
+			  Pid Priority Ctrl Locked client server
+			 1526        0  yes    yes      0      0
+		Status Engine:
+		000    0xb4000079c347aa90
+		- data: float
+		- Input configuration:
+			Buffer     Frames  Smp rate Channels Format
+			0xb400007a6348d1c0 00480   48000    0000003f      5 (AUDIO_FORMAT_PCM_FLOAT)
+		- Output configuration:
+			Buffer     Frames  Smp rate Channels Format
+			0xb400007a634ac700 00480   48000    0000003f      5 (AUDIO_FORMAT_PCM_FLOAT)
+		- HAL buffers:
+			In(0xb400007a634a6be0 -> 0xb400007a6348d1c0) InConversion(nullptr) Out(0xb400007a634ac700 -> 0xb400007a634af480) OutConversion(nullptr)
+	Effect ID 795 HAL dump:
+          Descriptor:
+            Name: Decibel Spatializer Library
+            Implementor: Google Pixel
+            CPU Load: 0
+            UUID: 6507a0e2-a9bd-44ca-9116-b740a284ee5f
+            Type: ccd4cf09-a79d-46c2-9aae-06a1698d6c8f
+            Flags: Flags{type: INSERT, insert: FIRST, volume: NONE, hwAcceleratorMode: NONE, offloadIndication: true, deviceIndication: true, 
+                audioModeIndication: false, audioSourceIndication: false, bypass: false, sinkMetadataIndication: false, sourceMetadataIndication: false, 
+                notEligibleForSuspend: false}
+            Common: Common{session: -1, ioHandle: 1165, input: AudioConfig{base: AudioConfigBase{sampleRate: 48000, 
+                channelMask: AudioChannelLayout{layoutMask: 63}, format: AudioFormatDescription{type: PCM, pcm: FLOAT_32_BIT, encoding: }}, 
+                offloadInfo: AudioOffloadInfo{base: AudioConfigBase{sampleRate: 0, channelMask: AudioChannelLayout{none: 0}, 
+                format: AudioFormatDescription{type: DEFAULT, pcm: DEFAULT, encoding: }}, streamType: INVALID, bitRatePerSecond: 0, durationUs: 0, hasVideo: false, 
+                isStreaming: false, bitWidth: 16, offloadBufferSize: 0, usage: INVALID, encapsulationMode: INVALID, contentId: 0, syncId: 0}, frameCount: 480}, 
+                output: AudioConfig{base: AudioConfigBase{sampleRate: 48000, channelMask: AudioChannelLayout{layoutMask: 63}, 
+                format: AudioFormatDescription{type: PCM, pcm: FLOAT_32_BIT, encoding: }}, offloadInfo: AudioOffloadInfo{base: AudioConfigBase{sampleRate: 0, 
+                channelMask: AudioChannelLayout{none: 0}, format: AudioFormatDescription{type: DEFAULT, pcm: DEFAULT, encoding: }}, streamType: INVALID, 
+                bitRatePerSecond: 0, durationUs: 0, hasVideo: false, isStreaming: false, bitWidth: 16, offloadBufferSize: 0, usage: INVALID, 
+                encapsulationMode: INVALID, contentId: 0, syncId: 0}, frameCount: 480}}
+            Devices: [AudioDeviceDescription{type: OUT_DEVICE, connection: bt-a2dp}]
+            Interface version: 4
+            Offload thread attached: false
+          Selected device: AudioDeviceDescription{type: OUT_DEVICE, connection: bt-a2dp}
+          Parameters:
+            Enabled: false
+            Should spatialize: false
+            Spatialization mode: BINAURAL
+            Head rotation: [0, 0, 0]
+            Max input track channel count: 0
+          Spatializer processor:
+            Processor: created
+            Version: 0.3.1
+            Bypassed: false
+            Input channel: 6
+            Output channel: 6
+          Has offloaded spatializer: true
+          Received head tracking count: 0
+          Sent head tracking to AoC count: 0
+          Sent head tracking to AoC error count: 0
+          Configs:
+            Base config sent: false
+            Mode config sent: false
+            Mode config file: (null)
+          Stereo volume: VolumeStereo{left: 0.000000, right: 0.000000}
+          State: IDLE
+          Start end intervals:
+
+===== dumpsys audio players =====
+11-13 08:05:20:836 new player piid:3679 uid/pid:10217/10856 package:com.google.android.youtube type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null session:401
+11-13 08:05:28:577 new player piid:3687 uid/pid:10217/10856 package:com.google.android.youtube type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null session:401
+11-13 08:05:28:785 new player piid:3695 uid/pid:10217/10856 package:com.google.android.youtube type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null session:401
+11-13 08:05:28:860 new player piid:3703 uid/pid:10217/10856 package:com.google.android.youtube type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null session:401
+11-13 08:08:33:158 new player piid:3719 uid/pid:10185/15836 package:com.google.android.googlequicksearchbox type:AAudio attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN source=DEFAULT flags=0x0 tags= bundle=null session:-1
+11-13 08:12:03:644 new player piid:3735 uid/pid:10217/10856 package:com.google.android.youtube type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null session:401
+11-13 08:13:50:449 new player piid:3743 uid/pid:10217/10856 package:com.google.android.youtube type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null session:401
+11-13 08:13:51:891 new player piid:3751 uid/pid:10217/10856 package:com.google.android.youtube type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null session:401
+11-13 08:13:53:111 new player piid:3759 uid/pid:10217/10856 package:com.google.android.youtube type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null session:401
+11-13 08:13:54:900 new player piid:3767 uid/pid:10217/10856 package:com.google.android.youtube type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null session:401
+11-13 08:14:39:413 new player piid:3775 uid/pid:10359/26573 package:com.jabra.moments type:android.media.SoundPool attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null session:0
+(not logged)  AudioPlaybackConfiguration piid:383 deviceIds:[] type:android.media.SoundPool u/pid:1000/1951 state:idle attr:AudioAttributes: usage=USAGE_ASSISTANCE_SONIFICATION content=CONTENT_TYPE_SONIFICATION flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:0 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:391 deviceIds:[] type:android.media.SoundPool u/pid:10288/2887 state:idle attr:AudioAttributes: usage=USAGE_ASSISTANCE_SONIFICATION content=CONTENT_TYPE_SONIFICATION flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:0 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:399 deviceIds:[] type:android.media.SoundPool u/pid:10302/3259 state:idle attr:AudioAttributes: usage=USAGE_NOTIFICATION_EVENT content=CONTENT_TYPE_SONIFICATION flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:0 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:431 deviceIds:[] type:android.media.MediaPlayer u/pid:10353/17086 state:idle attr:AudioAttributes: usage=USAGE_UNKNOWN content=CONTENT_TYPE_UNKNOWN flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:425 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:1015 deviceIds:[] type:android.media.SoundPool u/pid:10164/7585 state:idle attr:AudioAttributes: usage=USAGE_ASSISTANCE_SONIFICATION content=CONTENT_TYPE_SONIFICATION flags=0x801(FLAG_AUDIBILITY_ENFORCED+FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:0 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:1023 deviceIds:[] type:android.media.SoundPool u/pid:10164/7585 state:idle attr:AudioAttributes: usage=USAGE_ASSISTANCE_SONIFICATION content=CONTENT_TYPE_SONIFICATION flags=0x0 tags= bundle=null sessionId:0 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:1031 deviceIds:[] type:android.media.SoundPool u/pid:10164/7585 state:idle attr:AudioAttributes: usage=USAGE_ASSISTANCE_ACCESSIBILITY content=CONTENT_TYPE_SONIFICATION flags=0x0 tags= bundle=null sessionId:0 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:1039 deviceIds:[] type:android.media.SoundPool u/pid:10164/7585 state:idle attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_SONIFICATION flags=0x801(FLAG_AUDIBILITY_ENFORCED+FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:0 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:1551 deviceIds:[] type:android.media.SoundPool u/pid:10369/26307 state:idle attr:AudioAttributes: usage=USAGE_ASSISTANCE_SONIFICATION content=CONTENT_TYPE_SONIFICATION flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:0 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:3079 deviceIds:[] type:android.media.AudioTrack u/pid:10369/26307 state:idle attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:4305 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:3095 deviceIds:[] type:android.media.AudioTrack u/pid:10369/26307 state:idle attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:4729 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+  AudioPlaybackConfiguration piid:3311 deviceIds:[] type:android.media.AudioTrack u/pid:10387/8070 state:paused attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:4977 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x3, sampleRate=44100}
+  AudioPlaybackConfiguration piid:3767 deviceIds:[] type:android.media.AudioTrack u/pid:10217/10856 state:paused attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0xA00(FLAG_DEEP_BUFFER+FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:401 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x3, sampleRate=48000}
+  AudioPlaybackConfiguration piid:3775 deviceIds:[] type:android.media.SoundPool u/pid:10359/26573 state:idle attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:0 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}
+
+===== thread summary =====
+  session  cnt     pid    uid  name
+Output thread 0xb400007bb65b9790, name AudioOut_D, tid 2351, type 0 (MIXER):
+  I/O handle: 13
+  Output devices:  (Empty device types)
+  AudioStreamOut: 0xb400007aa3465280 flags 0x6 (AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_FAST)
+  1 Tracks of which 0 are active
+  1 Effect Chains
+		Session State Registered Internal Enabled Suspended:
+Output thread 0xb400007bb5e09790, name AudioOut_15, tid 2359, type 0 (MIXER):
+  I/O handle: 21
+  Output devices: 0x2 (AUDIO_DEVICE_OUT_SPEAKER)
+  AudioStreamOut: 0xb400007aa3467620 flags 0x8 (AUDIO_OUTPUT_FLAG_DEEP_BUFFER)
+  4 Tracks of which 0 are active
+  1 Effect Chains
+		Session State Registered Internal Enabled Suspended:
+Output thread 0xb400007bb4d29790, name AudioOut_25, tid 2371, type 0 (MIXER):
+  I/O handle: 37
+  Output devices: 0x2 (AUDIO_DEVICE_OUT_SPEAKER)
+  AudioStreamOut: 0xb400007aa3467f30 flags 0 (AUDIO_OUTPUT_FLAG_NONE)
+  0 Effect Chains
+Output thread 0xb400007bb3e13790, name AudioOut_2D, tid 2384, type 0 (MIXER):
+  I/O handle: 45
+  Output devices: 0x2 (AUDIO_DEVICE_OUT_SPEAKER)
+  AudioStreamOut: 0xb400007aa3467c10 flags 0x104 (AUDIO_OUTPUT_FLAG_FAST|AUDIO_OUTPUT_FLAG_RAW)
+  0 Effect Chains
+Output thread 0xb400007bb3009790, name AudioOut_35, tid 2390, type 0 (MIXER):
+  I/O handle: 53
+  Output devices:  (Empty device types)
+  AudioStreamOut: 0xb400007aa3467a80 flags 0x8000 (AUDIO_OUTPUT_FLAG_VOIP_RX)
+  0 Effect Chains
+Output thread 0xb400007bafa34790, name AudioOut_45, tid 2407, type 0 (MIXER):
+  I/O handle: 69
+  Output devices: 0x10000 (AUDIO_DEVICE_OUT_TELEPHONY_TX)
+  AudioStreamOut: 0xb400007aa34692e0 flags 0x10000 (AUDIO_OUTPUT_FLAG_INCALL_MUSIC)
+  0 Effect Chains
+Output thread 0xb400007bafbba780, name AudioOut_48D, tid 27643, type 7 (SPATIALIZER):
+  I/O handle: 1165
+  Output devices: 0x80 (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP)
+  AudioStreamOut: 0xb400007aa3474f50 flags 0x40000 (AUDIO_OUTPUT_FLAG_SPATIALIZER)
+  1 Effect Chains
+		Session State Registered Internal Enabled Suspended:
+- Input thread 0xb400007bafbbca38, name AudioIn_70E, tid 18691, type 3 (RECORD):
+-   I/O handle: 1806
+-   Output devices:  (Empty device types)
+-   0 Effect Chains
+- Output thread 0xb400007a634af480, name AudioMmapOut_45, tid 18814, type 5 (MMAP_PLAYBACK):
+-   I/O handle: 1117
+-   Output devices:  (Empty device types)
+-   AudioStreamOut: 0xb400007aa34786f0 flags 0x4001 (AUDIO_OUTPUT_FLAG_DIRECT|AUDIO_OUTPUT_FLAG_MMAP_NOIRQ)
+-   0 Effect Chains
+- Input thread 0xb400007bafbbca38, name AudioIn_716, tid 19013, type 3 (RECORD):
+-   I/O handle: 1814
+-   Output devices:  (Empty device types)
+-   0 Effect Chains
+- Output thread 0xb400007a9345e840, name AudioOut_465, tid 27582, type 4 (OFFLOAD):
+-   I/O handle: 1125
+-   Output devices:  (Empty device types)
+-   AudioStreamOut: 0xb400007aa3477660 flags 0x20031 (AUDIO_OUTPUT_FLAG_DIRECT|AUDIO_OUTPUT_FLAG_COMPRESS_OFFLOAD|AUDIO_OUTPUT_FLAG_NON_BLOCKING|AUDIO_OUTPUT_FLAG_GAPLESS_OFFLOAD)
+-   0 Effect Chains
+- Output thread 0xb400007bafbba780, name AudioOut_46D, tid 27591, type 7 (SPATIALIZER):
+-   I/O handle: 1133
+-   Output devices:  (Empty device types)
+-   AudioStreamOut: 0xb400007aa34761c0 flags 0x40000 (AUDIO_OUTPUT_FLAG_SPATIALIZER)
+-   1 Effect Chains
+- 		Session State Registered Internal Enabled Suspended:
+- Output thread 0xb400007a93455820, name AudioOut_47D, tid 27605, type 4 (OFFLOAD):
+-   I/O handle: 1149
+-   Output devices:  (Empty device types)
+-   AudioStreamOut: 0xb400007aa3478e20 flags 0x20031 (AUDIO_OUTPUT_FLAG_DIRECT|AUDIO_OUTPUT_FLAG_COMPRESS_OFFLOAD|AUDIO_OUTPUT_FLAG_NON_BLOCKING|AUDIO_OUTPUT_FLAG_GAPLESS_OFFLOAD)
+-   0 Effect Chains
+- Output thread 0xb400007bafbba780, name AudioOut_485, tid 27608, type 7 (SPATIALIZER):
+-   I/O handle: 1157
+-   Output devices:  (Empty device types)
+-   AudioStreamOut: 0xb400007aa3477890 flags 0x40000 (AUDIO_OUTPUT_FLAG_SPATIALIZER)
+-   1 Effect Chains
+- 		Session State Registered Internal Enabled Suspended:
+- Input thread 0xb400007bafbbca38, name AudioIn_71E, tid 27613, type 3 (RECORD):
+-   I/O handle: 1822
+-   Output devices:  (Empty device types)
+-   0 Effect Chains
+- Input thread 0xb400007bafbbca38, name AudioIn_726, tid 27617, type 3 (RECORD):
+-   I/O handle: 1830
+-   Output devices:  (Empty device types)
+-   0 Effect Chains
+- Input thread 0xb400007bafbbca38, name AudioIn_72E, tid 27622, type 3 (RECORD):
+-   I/O handle: 1838
+-   Output devices:  (Empty device types)
+-   0 Effect Chains
+- Input thread 0xb400007bafbbca38, name AudioIn_736, tid 27627, type 3 (RECORD):
+-   I/O handle: 1846
+-   Output devices:  (Empty device types)
+-   0 Effect Chains
+- Input thread 0xb400007bafbbca38, name AudioIn_73E, tid 27631, type 3 (RECORD):
+-   I/O handle: 1854
+-   Output devices:  (Empty device types)
+-   0 Effect Chains
+- Input thread 0xb400007bafbbca38, name AudioIn_746, tid 27635, type 3 (RECORD):
+-   I/O handle: 1862
+-   Output devices:  (Empty device types)
+-   0 Effect Chains
+
+===== effect chains detail =====
+  1 Effect Chains
+    1 effects for session 0
+	In buffer                               Out buffer                                 Active tracks:
+	0xb40000796345a220 -> 0xb40000796349c220   0xb40000796349c220 -> 0xb40000796345a220   0
+	Effect ID 763:
+--
+  1 Effect Chains
+    1 effects for session 4721
+	In buffer         Out buffer                                 Active tracks:
+	0xb400007a134730a0   0xb400007a1346f080 -> 0xb400007a1345b040   0
+	Effect ID 611:
+--
+  0 Effect Chains
+  Local log:
+                                                         Type     Id Active Client(pid/uid) Session Port Id S  Flags   Format Chn mask  SRate x ST Usg CT  G db  L dB  R dB  VS dB  PortVol dB  PortMuted   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+   11-12 13:37:01.939 threadLoop_standby
+   11-12 13:37:01.986 CFG_EVENT_CREATE_AUDIO_PATCH: old device  (Empty device types) new device 0x2 (AUDIO_DEVICE_OUT_SPEAKER)
+--
+  0 Effect Chains
+  Local log:
+                                                         Type     Id Active Client(pid/uid) Session Port Id S  Flags   Format Chn mask  SRate x ST Usg CT  G db  L dB  R dB  VS dB  PortVol dB  PortMuted   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+   11-12 13:37:01.991 threadLoop_standby
+   11-12 13:37:02.027 CFG_EVENT_CREATE_AUDIO_PATCH: old device  (Empty device types) new device 0x2 (AUDIO_DEVICE_OUT_SPEAKER)
+--
+  0 Effect Chains
+  Local log:
+                                                         Type     Id Active Client(pid/uid) Session Port Id S  Flags   Format Chn mask  SRate x ST Usg CT  G db  L dB  R dB  VS dB  PortVol dB  PortMuted   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+   11-12 13:37:02.031 threadLoop_standby
+   11-12 13:37:02.078 CFG_EVENT_CREATE_AUDIO_PATCH: old device  (Empty device types) new device 0x2 (AUDIO_DEVICE_OUT_SPEAKER)
+--
+  0 Effect Chains
+  Local log:
+                                                         Type     Id Active Client(pid/uid) Session Port Id S  Flags   Format Chn mask  SRate x ST Usg CT  G db  L dB  R dB  VS dB  PortVol dB  PortMuted   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+   11-12 13:37:02.109 threadLoop_standby
+   11-12 13:37:02.147 CFG_EVENT_CREATE_AUDIO_PATCH: old device  (Empty device types) new device 0x10000 (AUDIO_DEVICE_OUT_TELEPHONY_TX)
+--
+  1 Effect Chains
+    1 effects for session -1
+	In buffer                               Out buffer                                 Active tracks:
+	0xb400007a634a6be0 -> 0xb400007a6348d1c0   0xb400007a634ac700 -> 0xb400007a634af480   0
+	Effect ID 795:
+--
+-   0 Effect Chains
+-   Local log:
+-                                                          Active     Id Client(pid/uid) Session Port Id  S  Flags   Format Chn mask  SRate Source   Server FrmCnt FrmRdy Sil   Latency
+-    11-13 08:08:30.073 standby
+-    11-13 08:08:30.079 AT::add       (0xb400007943452bb0)     no    408   15836/  10185    5585    1047  r1 0x000 00000001 00000010  16000      6 00000000 128000      0   n       new
+--
+-   0 Effect Chains
+-   Local log:
+-                                                          Client(pid/uid) Session  PortId   Format Chn mask  SRate   Flags Usg/Src CT  PortVolDB PortMuted ReadCounterInFrames WriteCounterInFrames
+-    11-13 08:08:33.140 CFG_EVENT_CREATE_AUDIO_PATCH: old device  (Empty device types) new device 0x80 (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP)
+-    11-13 08:08:33.169 CFG_EVENT_CREATE_AUDIO_PATCH: old device 0x80 (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP) new device 0x80 (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP)
+--
+-   0 Effect Chains
+-   Local log:
+-                                                          Active     Id Client(pid/uid) Session Port Id  S  Flags   Format Chn mask  SRate Source   Server FrmCnt FrmRdy Sil   Latency
+-    11-13 08:08:38.546 standby
+-    11-13 08:08:38.551 AT::add       (0xb400007943453890)     no    410   25053/  10345    5609    1054  r1 0x000 00000001 00000010  24000      6 00000000  12000      0   n       new
+--
+-   0 Effect Chains
+-   Local log:
+-                                                          Type     Id Active Client(pid/uid) Session Port Id S  Flags   Format Chn mask  SRate x ST Usg CT  G db  L dB  R dB  VS dB  PortVol dB  PortMuted   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+-    11-13 08:15:30.177 CFG_EVENT_CREATE_AUDIO_PATCH: old device  (Empty device types) new device 0x80 (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP)
+-    11-13 08:15:30.306 CFG_EVENT_RELEASE_AUDIO_PATCH: old device 0x80 (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP) new device  (Empty device types)
+--
+-   1 Effect Chains
+-     1 effects for session -1
+- 	In buffer                               Out buffer                                 Active tracks:
+- 	0xb400007a6349e320 -> 0xb400007a634a6be0   0xb400007a6347c060 -> 0xb400007a634c05e0   0
+- 	Effect ID 771:
+--
+-   0 Effect Chains
+-   Local log:
+-                                                          Type     Id Active Client(pid/uid) Session Port Id S  Flags   Format Chn mask  SRate x ST Usg CT  G db  L dB  R dB  VS dB  PortVol dB  PortMuted   Server FrmCnt  FrmRdy F Underruns  Flushed BitPerfect InternalMute   Latency
+-    11-13 08:15:30.462 CFG_EVENT_CREATE_AUDIO_PATCH: old device  (Empty device types) new device 0x20 (AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET)
+-    11-13 08:15:30.558 CFG_EVENT_RELEASE_AUDIO_PATCH: old device 0x20 (AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET) new device  (Empty device types)
+--
+-   1 Effect Chains
+-     1 effects for session -1
+- 	In buffer                               Out buffer                                 Active tracks:
+- 	0xb400007a634a6be0 -> 0xb400007a6348ff60   0xb400007a634baac0 -> 0xb400007a6347c060   0
+- 	Effect ID 779:
+--
+-   0 Effect Chains
+-   Local log:
+-                                                          Active     Id Client(pid/uid) Session Port Id  S  Flags   Format Chn mask  SRate Source   Server FrmCnt FrmRdy

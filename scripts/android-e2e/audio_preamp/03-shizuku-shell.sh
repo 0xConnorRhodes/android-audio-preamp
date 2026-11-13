@@ -24,6 +24,8 @@ fi
 # --- 2. (Re)start the Shizuku server as SHELL uid: kill any root instance,
 # unroot adbd, then run the native starter as plain shell (wireless-debugging
 # equivalent).
+adb_e shell wm size reset >/dev/null 2>&1 || true
+adb_e shell wm density reset >/dev/null 2>&1 || true
 adb_e root >/dev/null 2>&1; sleep 2; adb_e wait-for-device >/dev/null 2>&1 || true
 adb_e shell "pkill -f shizuku_server" >/dev/null 2>&1 || true
 sleep 1
@@ -38,6 +40,15 @@ sleep 8
 adb_e shell "ps -A | grep -i shizuku" | tee "$E2E_OUT/shizuku-ps.txt"
 grep -q "^root" "$E2E_OUT/shizuku-ps.txt" 2>/dev/null && \
     { echo "e2e: FAIL — shizuku_server is root, expected shell" >&2; exit 1; }
+
+# Start from an unset AAudio policy so the later restore has a real
+# previous value to put back. A leftover "1" from a failed run would make
+# restore look successful while leaving mmap off.
+adb_e shell setprop aaudio.mmap_policy '' || true
+adb_e shell setprop aaudio.mmap_exclusive_policy '' || true
+before_mmap="$(adb_e shell getprop aaudio.mmap_policy | tr -d '\r')"
+before_excl="$(adb_e shell getprop aaudio.mmap_exclusive_policy | tr -d '\r')"
+diag "aaudio policy before preamp: mmap='${before_mmap}' exclusive='${before_excl}'"
 
 # --- 3. Drive the app: enable -> (request -> allow) -> force Shizuku host.
 adb_e shell pm clear "$PKG" >/dev/null
@@ -65,7 +76,23 @@ fi
 e2e_wait_text "Shizuku)" 30   # "active X dB (…, uid 2000, Shizuku)"
 e2e_screenshot 01-active-shelluid
 
-# --- 4. Mechanism proof as shell uid.
+# --- 3b. Voice replies are AAudio mmap. While the preamp is on, the shell
+# service forces aaudio.mmap_policy=1. The readback is the proof; the UI
+# line is what Connor sees.
+if e2e_text_on_screen "couldn't turn it off"; then
+    echo "e2e: FAIL — setprop did not stick; voice replies would stay direct" >&2
+    exit 1
+fi
+e2e_wait_text "direct playback off" 30
+e2e_assert_below_status_bar "preamp voice path"
+now_mmap="$(adb_e shell getprop aaudio.mmap_policy | tr -d '\r')"
+now_excl="$(adb_e shell getprop aaudio.mmap_exclusive_policy | tr -d '\r')"
+[ "$now_mmap" = "1" ] && [ "$now_excl" = "1" ] || {
+    echo "e2e: FAIL — aaudio policy readback mmap='$now_mmap' exclusive='$now_excl'" >&2
+    exit 1
+}
+
+# Mechanism proof as shell uid, while the effect is still attached.
 adb_e shell dumpsys media.audio_flinger > "$E2E_OUT/audio_flinger.txt" 2>&1
 if grep -qiE "dynamics|loudness" "$E2E_OUT/audio_flinger.txt"; then
     diag "effect present on the output mix via shell-uid Shizuku"
@@ -73,3 +100,20 @@ else
     echo "e2e: FAIL — no dynamics/loudness effect in dumpsys media.audio_flinger" >&2
     exit 1
 fi
+
+e2e_posture_shots "02-voice" "$PKG/.MainActivity" "direct playback off"
+# Posture shots relaunch the activity; the policy must still be on.
+still="$(adb_e shell getprop aaudio.mmap_policy | tr -d '\r')"
+[ "$still" = "1" ] || { echo "e2e: FAIL — mmap policy dropped across relaunch ($still)" >&2; exit 1; }
+
+# Disable and confirm the previous values came back.
+e2e_tap_text "preamp toggle"
+e2e_wait_text "Off" 20
+sleep 2
+rest_mmap="$(adb_e shell getprop aaudio.mmap_policy | tr -d '\r')"
+rest_excl="$(adb_e shell getprop aaudio.mmap_exclusive_policy | tr -d '\r')"
+[ "$rest_mmap" = "$before_mmap" ] && [ "$rest_excl" = "$before_excl" ] || {
+    echo "e2e: FAIL — aaudio policy not restored (mmap '$rest_mmap' want '$before_mmap', exclusive '$rest_excl' want '$before_excl')" >&2
+    exit 1
+}
+e2e_screenshot 03-disabled-policy-restored

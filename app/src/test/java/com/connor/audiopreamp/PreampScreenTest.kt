@@ -163,6 +163,42 @@ class PreampScreenTest {
     }
 
     @Test
+    fun showsVoicePathWhenDirectPlaybackIsOff() {
+        setContent(
+            state = PreampController.State(
+                shizukuRunning = true, permission = true,
+                engine = "local/DynamicsProcessing",
+                effect = "active -22.0 dB (DynamicsProcessing, in-app)",
+                catcher = "on:0",
+                voicePath = "forced",
+            ),
+            enabled = true,
+            gainDb = -22f,
+        )
+        rule.onNodeWithText("Voice replies: direct playback off while preamp is on")
+            .assertIsDisplayed()
+        rule.onNodeWithContentDescription("preamp voice path").assertIsDisplayed()
+    }
+
+    @Test
+    fun showsVoicePathWhenThePhoneBlocksTheSwitch() {
+        setContent(
+            state = PreampController.State(
+                shizukuRunning = true, permission = true,
+                engine = "local/DynamicsProcessing",
+                effect = "active -22.0 dB (DynamicsProcessing, in-app)",
+                catcher = "on:0",
+                voicePath = "denied",
+            ),
+            enabled = true,
+            gainDb = -22f,
+        )
+        rule.onNodeWithText(
+            "Voice replies stay on a direct path — couldn't turn it off (still loud)",
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun resetInvokesCallback() {
         var resets = 0
         setContent(

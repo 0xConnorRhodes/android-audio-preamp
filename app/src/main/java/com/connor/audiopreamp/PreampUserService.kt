@@ -137,7 +137,9 @@ class PreampUserService : IPreampService.Stub() {
     /** Run `sh -c <cmd>` as shell uid. Output capped. */
     override fun runCmd(cmd: String): String = runCatching {
         val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
-        val text = p.inputStream.bufferedReader().use { it.readText() }.take(16384)
+        // 64 KB: `pm list packages -U` is the uid→package map for catcher
+        // telemetry. The old 16 KB cap truncated it mid-alphabet.
+        val text = p.inputStream.bufferedReader().use { it.readText() }.take(65536)
         p.waitFor()
         text
     }.getOrElse { "error: ${it.message}" }
