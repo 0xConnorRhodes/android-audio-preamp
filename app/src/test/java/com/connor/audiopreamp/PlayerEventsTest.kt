@@ -48,4 +48,73 @@ class PlayerEventsTest {
     fun `empty input yields empty map`() {
         assertTrue(AudioFlingerCoverage.PlayerEvents.parse("").isEmpty())
     }
+
+    // ---- v21: the live players table is the usage source that does not
+    // scroll out — the v20 phone test failed because only event-log lines
+    // were parsed (all long-lived players' events had scrolled past).
+    // Fixture lines are verbatim from Connor's Pixel dumps in telemetry.
+
+    private val pixelIdleRow =
+        "  AudioPlaybackConfiguration piid:19455 deviceIds:[] " +
+            "type:android.media.MediaPlayer u/pid:10353/20116 state:idle " +
+            "attr:AudioAttributes: usage=USAGE_UNKNOWN content=CONTENT_TYPE_UNKNOWN " +
+            "flags=0x800(FLAG_MUTE_HAPTIC)  tags= bundle=null sessionId:7281 " +
+            "mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x0, sampleRate=0}"
+
+    private val pixelStartedSpeechRow =
+        "  AudioPlaybackConfiguration piid:51231 deviceIds:[] " +
+            "type:android.media.AudioTrack u/pid:10165/2199 state:started " +
+            "attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_SPEECH " +
+            "flags=0x800  tags= bundle=null sessionId:10438 " +
+            "mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x100, sampleRate=24000}"
+
+    private val soundPoolRow =
+        "  AudioPlaybackConfiguration piid:143 deviceIds:[] " +
+            "type:android.media.SoundPool u/pid:10288/2404 state:idle " +
+            "attr:AudioAttributes: usage=USAGE_ASSISTANCE_SONIFICATION " +
+            "content=CONTENT_TYPE_SONIFICATION flags=0x800(FLAG_MUTE_HAPTIC)  " +
+            "tags= bundle=null sessionId:0 mutedState:none"
+
+    @Test
+    fun `players table rows map sessionId to usage`() {
+        val m = AudioFlingerCoverage.PlayerEvents.parse(pixelIdleRow)
+        assertEquals(1, m.size)
+        assertEquals("USAGE_UNKNOWN" to "CONTENT_TYPE_UNKNOWN", m[7281])
+    }
+
+    @Test
+    fun `started players table row maps the reply session`() {
+        val m = AudioFlingerCoverage.PlayerEvents.parse(pixelStartedSpeechRow)
+        assertEquals("USAGE_MEDIA" to "CONTENT_TYPE_SPEECH", m[10438])
+    }
+
+    @Test
+    fun `started beats idle for the same session`() {
+        val idle = pixelStartedSpeechRow.replace("state:started", "state:idle")
+            .replace("USAGE_MEDIA", "USAGE_UNKNOWN")
+            .replace("CONTENT_TYPE_SPEECH", "CONTENT_TYPE_UNKNOWN")
+        val m = AudioFlingerCoverage.PlayerEvents.parse("$idle\n$pixelStartedSpeechRow")
+        assertEquals("USAGE_MEDIA" to "CONTENT_TYPE_SPEECH", m[10438])
+        // and the reverse order must behave the same
+        val m2 = AudioFlingerCoverage.PlayerEvents.parse("$pixelStartedSpeechRow\n$idle")
+        assertEquals("USAGE_MEDIA" to "CONTENT_TYPE_SPEECH", m2[10438])
+    }
+
+    @Test
+    fun `soundpool shared session 0 skipped from table`() {
+        val m = AudioFlingerCoverage.PlayerEvents.parse(soundPoolRow)
+        assertFalse(m.containsKey(0))
+        assertTrue(m.isEmpty())
+    }
+
+    @Test
+    fun `table rows and event log mix without clobbering`() {
+        val m = AudioFlingerCoverage.PlayerEvents.parse(
+            "$ttsLine\n$pixelIdleRow\n$pixelStartedSpeechRow\n$sonifLine",
+        )
+        assertEquals("USAGE_MEDIA" to "CONTENT_TYPE_SPEECH", m[273])
+        assertEquals("USAGE_UNKNOWN" to "CONTENT_TYPE_UNKNOWN", m[7281])
+        assertEquals("USAGE_MEDIA" to "CONTENT_TYPE_SPEECH", m[10438])
+        assertEquals("USAGE_ASSISTANCE_SONIFICATION", m[274]?.first)
+    }
 }

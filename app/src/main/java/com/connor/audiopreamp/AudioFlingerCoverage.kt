@@ -55,31 +55,58 @@ object AudioFlingerCoverage {
         coverage.threads.flatMapTo(mutableSetOf()) { it.sessions }
 
     /**
-     * Parses the "new player" event lines from `dumpsys audio` (Playback
-     * ActivityMonitor event log) into session -> (usage, contentType):
+     * Parses the session→usage evidence from `dumpsys audio` into
+     * session -> (usage, contentType). Two line shapes exist and BOTH must
+     * be parsed — the v20 phone test proved the event log alone is not
+     * enough:
      *
-     *   11-12 19:43:05:439 new player piid:231 uid/pid:10165/2199 type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_SPEECH flags=0x800 tags= bundle=null session:273
+     * 1. PlaybackActivityMonitor event log (chronological, unbounded — old
+     *    entries scroll out of any tail, which is exactly what happened to
+     *    the long-lived Google-app players):
      *
-     * The event log is chronological (oldest first) and unbounded, so callers
-     * must tail it before parsing. One entry per session (a session is born
-     * once); replayed/old entries are harmless — later lines win in the map.
+     *      11-12 19:43:05:439 new player piid:231 uid/pid:10165/2199 type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_SPEECH flags=0x800 tags= bundle=null session:273
+     *
+     * 2. The live players table (bounded: current players only, carries
+     *    sessionId: instead of session:):
+     *
+     *      AudioPlaybackConfiguration piid:19455 deviceIds:[] type:android.media.MediaPlayer u/pid:10353/20116 state:idle attr:AudioAttributes: usage=USAGE_UNKNOWN content=CONTENT_TYPE_UNKNOWN flags=0x800(...)  tags= bundle=null sessionId:7281 mutedState:none  FormatInfo{...}
+     *
+     * Started players are preferred over idle ones for the same session.
+     * Session 0 (SoundPool shared session) is skipped.
      */
     object PlayerEvents {
 
-        private val LINE = Regex(
+        private val NEW_PLAYER = Regex(
             "new player piid:(\\d+).*?usage=(\\S+) content=(\\S+).*?session:(\\d+)",
+        )
+        private val PLAYER_CONFIG = Regex(
+            "AudioPlaybackConfiguration piid:(\\d+).*?state:(\\S+) attr:.*?usage=(\\S+) content=(\\S+).*?sessionId:(\\d+)",
         )
 
         /** session -> (usage name, content name), e.g. "USAGE_MEDIA". */
         fun parse(text: String): Map<Int, Pair<String, String>> {
             val out = mutableMapOf<Int, Pair<String, String>>()
+            // Pass 1: players not currently started (event log + idle rows).
             for (line in text.lineSequence()) {
-                val m = LINE.find(line) ?: continue
-                val usage = m.groupValues[2]
-                val content = m.groupValues[3]
-                val sid = m.groupValues[4].toIntOrNull() ?: continue
-                if (sid == 0) continue
-                out[sid] = usage to content
+                if (line.contains("AudioPlaybackConfiguration") &&
+                    !line.contains("state:started")
+                ) {
+                    val m = PLAYER_CONFIG.find(line) ?: continue
+                    val sid = m.groupValues[5].toIntOrNull() ?: continue
+                    if (sid != 0) out[sid] = m.groupValues[3] to m.groupValues[4]
+                } else {
+                    val m = NEW_PLAYER.find(line) ?: continue
+                    val sid = m.groupValues[4].toIntOrNull() ?: continue
+                    if (sid != 0) out[sid] = m.groupValues[2] to m.groupValues[3]
+                }
+            }
+            // Pass 2: started players win (their attributes describe what
+            // is actually playing now).
+            for (line in text.lineSequence()) {
+                if (!line.contains("state:started")) continue
+                val m = PLAYER_CONFIG.find(line) ?: continue
+                val sid = m.groupValues[5].toIntOrNull() ?: continue
+                if (sid != 0) out[sid] = m.groupValues[3] to m.groupValues[4]
             }
             return out
         }
@@ -119,17 +146,23 @@ object AudioFlingerCoverage {
 
     /** Cheap pre-filter for "this looks like a live track row but didn't
      *  parse" — the diag telemetry must not fill up with log noise, but must
-     *  not miss an unknown row layout either. */
+     *  not miss an unknown row layout either. Tuned against the noise the
+     *  v20 phone test actually shipped ("Blocked in write: no" and the
+     *  port-state table "1 no 0 0 0 full 0 0"): a real row is at least 5
+     *  tokens and carries either a pid/uid client or a yes/no Active column
+     *  plus a session-sized id (>= 10). */
     internal fun looksLikeTrackRow(line: String): Boolean {
         val s = line.trim()
         if (s.isEmpty()) return false
         if (Regex("""^\d\d-\d\d \d\d:\d\d:\d\d""").containsMatchIn(s)) return false
         if (s.contains("piid:") || s.contains("AudioPlaybackConfiguration")) return false
         val t = s.split(Regex("""\s+"""))
-        if (t.size < 4) return false
-        val hasActive = t.any { it == "yes" || it == "no" }
+        if (t.size < 5) return false
         val hasClient = t.any { it.matches(Regex("""\d+/\d+""")) }
-        return hasActive || hasClient
+        if (hasClient) return true
+        val hasActive = t.any { it == "yes" || it == "no" }
+        val hasSessionish = t.any { it.matches(Regex("""\d+""")) && it.length >= 2 }
+        return hasActive && hasSessionish
     }
 
     private const val UNPARSED_ROW_CAP = 8

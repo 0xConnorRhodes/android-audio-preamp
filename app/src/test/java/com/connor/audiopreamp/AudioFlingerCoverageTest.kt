@@ -158,13 +158,21 @@ Output thread 0x1, name AudioOut_D, tid 1, type 0 (MIXER):
         assertNull(AudioFlingerCoverage.parseTrackRow("yes 89 7825/10345 - 57 S  0x201"))
         assertEquals(1, c.unparsedTrackRows.size)
         assertTrue(c.unparsedTrackRows.single().contains("7825/10345"))
-        // Log noise and player-event lines must NOT be captured.
-        val noisy = """
-Output thread 0x2, name AudioOut_15, tid 2, type 0 (MIXER):
-  11-13 12:00:00.000 removeTrack_l (0x782) 58 no 2199 217 22 T 0x601
-  AudioPlaybackConfiguration piid:473 state:started session:465
-  0 Effect Chains
-        """.trimIndent()
-        assertEquals(emptyList<String>(), AudioFlingerCoverage.parse(noisy)!!.unparsedTrackRows)
+    }
+
+    @Test
+    fun `phone noise rows are not flagged as unparsed rows`() {
+        // Verbatim from the v20 af_row_diag event (2026-11-13 13:28Z):
+        // these false positives drowned the diag channel.
+        val noise = listOf(
+            "Blocked in write: no",
+            "Hw supports pause: no",
+            "1     no    0       0     0    full     0          0",
+            "2     no    0       0     0    full     0          0",
+        )
+        for (line in noise) {
+            assertNull(AudioFlingerCoverage.parseTrackRow(line))
+            assertFalse("$line looked like a track row", AudioFlingerCoverage.looksLikeTrackRow(line))
+        }
     }
 }

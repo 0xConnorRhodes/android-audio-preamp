@@ -110,7 +110,7 @@ class PreampUserService : IPreampService.Stub() {
                     "dumpsys audio 2>/dev/null | " +
                     "grep -E ' new player ' | tail -c 4000; " +
                     "dumpsys audio 2>/dev/null | " +
-                    "grep -iE 'state:started|state: idle' | head -c 2000; " +
+                    "grep -E 'AudioPlaybackConfiguration piid:' | tail -c 10000; " +
                     "echo; echo '===== thread summary ====='; " +
                     "dumpsys media.audio_flinger 2>/dev/null | " +
                     "grep -E 'Output thread|Input thread|I/O handle|Output devices|Effect Chains|of which|AudioStreamOut.*flags|Session State|session.*cnt' | head -c 8000; " +
