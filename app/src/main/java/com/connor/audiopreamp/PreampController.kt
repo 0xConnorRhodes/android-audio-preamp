@@ -127,6 +127,18 @@ object PreampController {
                 catcherProbeFailed("dump_empty")
                 return@PreampSessionCatcher null
             }
+            svcBuild = Regex("# preamp-svc (\\S+)").find(dump)?.groupValues?.get(1) ?: ""
+            val stale = svcBuild != BuildConfig.SOURCE_HASH
+            if (stale && probeFailReport.maySend(System.currentTimeMillis())) {
+                Telemetry.event(
+                    "catcher_probe_failed",
+                    mapOf(
+                        "reason" to "svc_stale",
+                        "svc_build" to svcBuild,
+                        "app_build" to BuildConfig.SOURCE_HASH,
+                    ),
+                )
+            }
             val coverage = AudioFlingerCoverage.parse(dump)
             val usages = AudioFlingerCoverage.PlayerEvents.parse(dump)
             if (coverage == null) {
@@ -139,6 +151,7 @@ object PreampController {
                 coverage = coverage,
                 usages = usages,
                 unparsedTrackRows = coverage.unparsedTrackRows,
+                svcStale = svcBuild != BuildConfig.SOURCE_HASH,
             )
         },
         report = { type, payload -> Telemetry.event(type, payload) },
@@ -151,6 +164,12 @@ object PreampController {
      *  style silent no-op (catcher never ran; nobody knew) can't repeat. */
     @Volatile private var catcherProbeHealth: String? = null
     @Volatile private var catcherProbeHealthAt: Long = 0L
+
+    /** Build identity reported by the running Shizuku service (first line
+     *  of every dumpAf dump). "" = pre-stamp service (v21 or older).
+     *  != BuildConfig.SOURCE_HASH => the shell process is an older APK's
+     *  code and its dump pipeline is not the one this app shipped. */
+    @Volatile private var svcBuild: String = ""
 
     private fun catcherProbeFailed(reason: String) {
         catcherProbeHealth = reason
@@ -188,7 +207,12 @@ object PreampController {
         wantedGainDb == null -> "off"
         bound == null -> catcherProbeHealth?.takeIf { it != "ok" } ?: "unbound"
         catcherProbeHealth == null -> "pending_probe"
-        catcherProbeHealth == "ok" -> "on:${sessionCatcher.sessionCount}"
+        catcherProbeHealth == "ok" ->
+            if (svcBuild != BuildConfig.SOURCE_HASH) {
+                "stale_service"
+            } else {
+                "on:${sessionCatcher.sessionCount}"
+            }
         else -> catcherProbeHealth ?: "unknown"
     }
 
@@ -231,7 +255,15 @@ object PreampController {
             ComponentName(context, PreampUserService::class.java),
         )
             .processNameSuffix("preamp")
-            .version(12) // bumped: AIDL gain params are true dB (float)
+            // Shizuku reuses a RUNNING service when the version constant is
+            // unchanged — even if the APK's service code changed. v21
+            // changed dumpAf() but kept version 12, so the Pixel kept
+            // running the old pipeline and the players-table fix never
+            // executed on the phone (the 13:48Z test: 125/125
+            // no_usage_evidence). Version by app versionCode so every
+            // release respawns the service — this class of staleness
+            // cannot recur.
+            .version(BuildConfig.VERSION_CODE)
         // Route changes (BT/wired/USB connect) both report routing evidence
         // and (debounced) re-arm the effect on the now-active output thread.
         AudioRoutes.register(context) { added, removed ->

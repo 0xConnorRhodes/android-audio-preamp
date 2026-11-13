@@ -175,4 +175,23 @@ Output thread 0x1, name AudioOut_D, tid 1, type 0 (MIXER):
             assertFalse("$line looked like a track row", AudioFlingerCoverage.looksLikeTrackRow(line))
         }
     }
+
+    @Test
+    fun `service build stamp line is ignored by every parser`() {
+        // dumpAf() now starts with "# preamp-svc SRCHASH:...". It must not
+        // break section parsing or become a diag row.
+        val dump = """
+# preamp-svc SRCHASH:30cda2fee9bb...
+Output thread 0x1, name AudioOut_D, tid 1, type 0 (MIXER):
+  1 Tracks of which 1 are active
+    Type     Id Active Client Session Port Id S  Flags
+             55    yes   1000      55       5 A  0x000
+  0 Effect Chains
+        """.trimIndent()
+        val c = AudioFlingerCoverage.parse(dump)!!
+        assertEquals(1, c.threads.size)
+        assertEquals(1, AudioFlingerCoverage.allSessions(c).size)
+        assertEquals(emptyList<String>(), c.unparsedTrackRows)
+        assertNull(AudioFlingerCoverage.PlayerEvents.parse(dump)[55])
+    }
 }

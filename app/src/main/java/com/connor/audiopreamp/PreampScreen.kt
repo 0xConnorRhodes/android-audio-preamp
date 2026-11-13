@@ -188,7 +188,12 @@ internal fun catcherLine(state: PreampController.State): CatcherLine = when (sta
     "parse_failed" -> CatcherLine("Voice catcher: audio service dump unreadable", true)
     "pending_probe" -> CatcherLine("Voice catcher: waiting for first probe…", false)
     else ->
-        if (state.catcher.startsWith("on:")) {
+        if (state.catcher.startsWith("stale_service")) {
+            CatcherLine(
+                "Voice catcher: stale service build — force-stop Audio Preamp, reopen, retry",
+                true,
+            )
+        } else if (state.catcher.startsWith("on:")) {
             val n = state.catcher.removePrefix("on:")
             CatcherLine(
                 if (n == "0") "Voice catcher: on, watching playback" else "Voice catcher: on, $n caught",

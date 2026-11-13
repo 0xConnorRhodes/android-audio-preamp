@@ -89,6 +89,15 @@ class PreampUserService : IPreampService.Stub() {
     }
 
     override fun dumpAf(): String {
+        // Stamp the dump with the service's build. The app compares it with
+        // its own SOURCE_HASH: Shizuku keeps a RUNNING service process when
+        // the version constant is unchanged, so a stale shell-uid process
+        // can serve dumps from an older APK's pipeline — that is how the
+        // v21 players-table change never reached the Pixel (125/125
+        // no_usage_evidence at 13:48Z with zero parse failures). A stale
+        // service must be visible in one telemetry event, not inferred.
+        // The line is ignored by every parser (2 tokens; not a track row).
+        val stamp = "# preamp-svc ${BuildConfig.SOURCE_HASH}\n"
         // Three sections:
         //  1. full thread dump with per-thread noise RANGE-deleted (sed):
         //     signal-power histories and Local log: track histories run to
@@ -120,7 +129,7 @@ class PreampUserService : IPreampService.Stub() {
             val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd))
             val text = p.inputStream.bufferedReader().use { it.readText() }
             p.waitFor()
-            return text
+            return stamp + text
         }.onFailure { Log.w("PreampWatchdog", "dumpAf failed: $it") }
         return ""
     }

@@ -63,6 +63,11 @@ class PreampSessionCatcher(
          *  silently downgrading every decision to UNKNOWN (v19 shipped a
          *  parser whose only Pixel evidence was idle dumps). */
         val unparsedTrackRows: List<String> = emptyList(),
+        /** True when the Shizuku service's build stamp differs from this
+         *  app's — the shell process is an older APK's code (v21 shipped
+         *  a pipeline change that never ran on the Pixel for exactly this
+         *  reason). Always echoed in catcher_sweep telemetry. */
+        val svcStale: Boolean = false,
     )
 
     sealed interface Decision {
@@ -178,6 +183,7 @@ class PreampSessionCatcher(
                         "released" to released,
                         "caught" to engines.size,
                         "engines_live" to PreampEngine.liveCount,
+                        "svc_stale" to data.svcStale,
                     ),
                 )
             }

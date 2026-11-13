@@ -49,7 +49,8 @@ Output thread 0x2, name AudioOut_15, tid 2, type 0 (MIXER):
         coverage: AudioFlingerCoverage.Coverage? = cov,
         usages: Map<Int, Pair<String, String>>,
         unparsed: List<String> = emptyList(),
-    ) = PreampSessionCatcher.ProbeData(coverage, usages, unparsed)
+        svcStale: Boolean = false,
+    ) = PreampSessionCatcher.ProbeData(coverage, usages, unparsed, svcStale)
 
     /** Captured telemetry: (type, payload) pairs. */
     private class Reporter {
@@ -117,6 +118,24 @@ Output thread 0x1, name AudioOut_D, tid 1, type 0 (MIXER):
         c.currentGain = -6f
         c.sweepOnce()
         assertTrue(engines.isEmpty())
+    }
+
+    @Test
+    fun `sweep echoes svc_stale flag`() = runBlocking {
+        val engines = mutableListOf<FakeEngine>()
+        val rep = Reporter()
+        val stale = catcher(engines, probeData(usages = emptyMap(), svcStale = true), rep)
+        stale.currentGain = -6f
+        stale.sweepOnce()
+        val sweep = rep.events.last { it.first == "catcher_sweep" }.second
+        assertEquals(true, sweep["svc_stale"])
+
+        val rep2 = Reporter()
+        val fresh = catcher(engines, probeData(usages = emptyMap()), rep2)
+        fresh.currentGain = -6f
+        fresh.sweepOnce()
+        val sweep2 = rep2.events.last { it.first == "catcher_sweep" }.second
+        assertEquals(false, sweep2["svc_stale"])
     }
 
     @Test
