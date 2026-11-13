@@ -748,10 +748,10 @@ object PreampController {
     // ---- AAudio mmap (voice replies that skip the mixer) ----------------------
 
     /**
-     * While the preamp is on, force AAudio onto the legacy mixer path so
-     * the next voice reply can be attenuated. One attempt per activation;
-     * retries only until Shizuku is up. The readback, not the command, is
-     * what [State.voicePath] and the `aaudio_policy` event record.
+     * While the preamp is on, try the AOSP mmap switch. Shell cannot set
+     * `aaudio_config_prop`; the readback (not the command) is what
+     * [State.voicePath] and the `aaudio_policy` event record. One attempt
+     * per activation; retries only until Shizuku is up.
      */
     private suspend fun ensureVoiceRoute(generation: Int) {
         repeat(8) {
@@ -782,7 +782,9 @@ object PreampController {
         if (ctx != null && !PreampPrefs(ctx).aaudioForced) {
             PreampPrefs(ctx).saveAaudioPrev(before.mmap, before.exclusive)
         }
-        svc.runCmd(AaudioPolicy.forceCommand())
+        // stderr is the denial ("Failed to set property … permission").
+        // Stdout of getprop is the proof, and it stays empty for shell.
+        val setprop = svc.runCmd(AaudioPolicy.forceCommand()).trim().take(500)
         if (activation != generation || wantedGainDb == null) {
             restoreVoiceRouteLocked(svc, generation)
             return true
@@ -801,6 +803,7 @@ object PreampController {
                 "after_mmap" to after.mmap,
                 "after_exclusive" to after.exclusive,
                 "applied" to ok,
+                "setprop" to setprop,
             ),
         )
         _state.update { it.copy(voicePath = if (ok) "forced" else "denied") }

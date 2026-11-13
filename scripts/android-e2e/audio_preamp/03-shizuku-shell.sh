@@ -41,11 +41,9 @@ adb_e shell "ps -A | grep -i shizuku" | tee "$E2E_OUT/shizuku-ps.txt"
 grep -q "^root" "$E2E_OUT/shizuku-ps.txt" 2>/dev/null && \
     { echo "e2e: FAIL — shizuku_server is root, expected shell" >&2; exit 1; }
 
-# Start from an unset AAudio policy so the later restore has a real
-# previous value to put back. A leftover "1" from a failed run would make
-# restore look successful while leaving mmap off.
-adb_e shell setprop aaudio.mmap_policy '' || true
-adb_e shell setprop aaudio.mmap_exclusive_policy '' || true
+# Record the policy. Shell cannot set aaudio_config_prop (SELinux), so
+# these stay empty for the whole scenario. Do not `setprop … ''` here:
+# toybox setprop rejects an empty value and prints usage.
 before_mmap="$(adb_e shell getprop aaudio.mmap_policy | tr -d '\r')"
 before_excl="$(adb_e shell getprop aaudio.mmap_exclusive_policy | tr -d '\r')"
 diag "aaudio policy before preamp: mmap='${before_mmap}' exclusive='${before_excl}'"
@@ -76,19 +74,20 @@ fi
 e2e_wait_text "Shizuku)" 30   # "active X dB (…, uid 2000, Shizuku)"
 e2e_screenshot 01-active-shelluid
 
-# --- 3b. Voice replies are AAudio mmap. While the preamp is on, the shell
-# service forces aaudio.mmap_policy=1. The readback is the proof; the UI
-# line is what Connor sees.
-if e2e_text_on_screen "couldn't turn it off"; then
-    echo "e2e: FAIL — setprop did not stick; voice replies would stay direct" >&2
+# --- 3b. Voice replies are AAudio mmap. Shell uid cannot set
+# aaudio.mmap_policy (aaudio_config_prop, vendor_init only). The app must
+# say so, and the property must stay unset. A "direct playback off" line
+# would mean setprop stuck, which this uid cannot do.
+if e2e_text_on_screen "direct playback off"; then
+    echo "e2e: FAIL — UI claims mmap was disabled; shell cannot set that property" >&2
     exit 1
 fi
-e2e_wait_text "direct playback off" 30
+e2e_wait_text "couldn't turn it off" 30
 e2e_assert_below_status_bar "preamp voice path"
 now_mmap="$(adb_e shell getprop aaudio.mmap_policy | tr -d '\r')"
 now_excl="$(adb_e shell getprop aaudio.mmap_exclusive_policy | tr -d '\r')"
-[ "$now_mmap" = "1" ] && [ "$now_excl" = "1" ] || {
-    echo "e2e: FAIL — aaudio policy readback mmap='$now_mmap' exclusive='$now_excl'" >&2
+[ -z "$now_mmap" ] && [ -z "$now_excl" ] || {
+    echo "e2e: FAIL — aaudio policy changed under shell (mmap='$now_mmap' exclusive='$now_excl')" >&2
     exit 1
 }
 
@@ -101,19 +100,23 @@ else
     exit 1
 fi
 
-e2e_posture_shots "02-voice" "$PKG/.MainActivity" "direct playback off"
-# Posture shots relaunch the activity; the policy must still be on.
+e2e_posture_shots "02-voice" "$PKG/.MainActivity" "couldn't turn it off"
+# Posture shots relaunch the activity. The denial stays; the property does not.
 still="$(adb_e shell getprop aaudio.mmap_policy | tr -d '\r')"
-[ "$still" = "1" ] || { echo "e2e: FAIL — mmap policy dropped across relaunch ($still)" >&2; exit 1; }
+[ -z "$still" ] || { echo "e2e: FAIL — mmap policy changed across relaunch ($still)" >&2; exit 1; }
 
-# Disable and confirm the previous values came back.
+# Disable. The property was never set, so it stays empty, and the line goes.
 e2e_tap_text "preamp toggle"
 e2e_wait_text "Off" 20
 sleep 2
+if e2e_text_on_screen "couldn't turn it off"; then
+    echo "e2e: FAIL — voice-path line still showing after disable" >&2
+    exit 1
+fi
 rest_mmap="$(adb_e shell getprop aaudio.mmap_policy | tr -d '\r')"
 rest_excl="$(adb_e shell getprop aaudio.mmap_exclusive_policy | tr -d '\r')"
-[ "$rest_mmap" = "$before_mmap" ] && [ "$rest_excl" = "$before_excl" ] || {
-    echo "e2e: FAIL — aaudio policy not restored (mmap '$rest_mmap' want '$before_mmap', exclusive '$rest_excl' want '$before_excl')" >&2
+[ -z "$rest_mmap" ] && [ -z "$rest_excl" ] || {
+    echo "e2e: FAIL — aaudio policy left set (mmap '$rest_mmap' exclusive '$rest_excl')" >&2
     exit 1
 }
 e2e_screenshot 03-disabled-policy-restored

@@ -6,10 +6,13 @@ package com.connor.audiopreamp
  * voice reply on the Pixel is that path (MMAP_PLAYBACK, DIRECT|MMAP_NOIRQ,
  * player session -1).
  *
- * `aaudio.mmap_policy=1` (NEVER) is read per stream open and forces the
- * legacy AudioTrack path, which does pass the mixer. Shell (Shizuku) can
- * setprop it; the readback is the proof, not the command. Values are digits
- * only — they get interpolated into `sh -c`.
+ * `aaudio.mmap_policy=1` (NEVER) is the AOSP switch onto the legacy path,
+ * but the property type `aaudio_config_prop` is settable by `vendor_init`
+ * only. Shell (Shizuku, uid 2000) gets SELinux `set` denied, and AOSP's own
+ * docs require `adb root` plus an audioserver restart. There is no binder
+ * setter. [forceCommand] still runs so the readback and the command's own
+ * stderr land in telemetry; a non-root app cannot make this stick.
+ * Values are digits only — they get interpolated into `sh -c`.
  */
 object AaudioPolicy {
     const val PROP_MMAP = "aaudio.mmap_policy"
@@ -24,7 +27,7 @@ object AaudioPolicy {
         after.mmap.trim() == NEVER && after.exclusive.trim() == NEVER
 
     fun forceCommand(): String =
-        "setprop $PROP_MMAP $NEVER; setprop $PROP_EXCLUSIVE $NEVER"
+        "setprop $PROP_MMAP $NEVER 2>&1; setprop $PROP_EXCLUSIVE $NEVER 2>&1"
 
     /**
      * Put the properties back. An empty previous value clears the property
