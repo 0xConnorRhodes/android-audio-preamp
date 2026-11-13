@@ -44,14 +44,25 @@ import kotlinx.coroutines.sync.withLock
 class PreampSessionCatcher(
     private val scope: CoroutineScope,
     private val engineFactory: (Int) -> PreampEffect,
-    /** Dump probe: parsed coverage + player events, null when unavailable. */
+    /** Dump probe: parsed coverage + player events, null when unavailable
+     *  (Shizuku down, dump empty, parse failed — the controller logs why). */
     private val probe: suspend () -> ProbeData?,
+    /** Telemetry sink (Telemetry.event in prod, captured in tests). */
+    private val report: (type: String, payload: Map<String, Any?>) -> Unit =
+        { type, payload -> Telemetry.event(type, payload) },
+    /** Injected clock for the report rate limiter (tests). */
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
     data class ProbeData(
         val coverage: AudioFlingerCoverage.Coverage?,
         /** session -> (usage name, content name) from dumpsys audio events. */
         val usages: Map<Int, Pair<String, String>>,
+        /** Live-looking track rows the coverage parser rejected — shipped as
+         *  af_row_diag so an unknown platform row shape surfaces instead of
+         *  silently downgrading every decision to UNKNOWN (v19 shipped a
+         *  parser whose only Pixel evidence was idle dumps). */
+        val unparsedTrackRows: List<String> = emptyList(),
     )
 
     sealed interface Decision {
@@ -83,21 +94,39 @@ class PreampSessionCatcher(
     /** Current gain (dB), or null when the preamp is off. */
     @Volatile var currentGain: Float? = null
 
+    /** Per-key rate limiting for sweep reports; sweepOnce is serialized on
+     *  the mutex so a plain map is fine. */
+    private val lastReport = HashMap<String, Long>()
+
+    private fun mayReport(key: String, minMs: Long): Boolean {
+        val now = clock()
+        val last = lastReport[key]
+        if (last != null && now - last < minMs) return false
+        lastReport[key] = now
+        return true
+    }
+
     /**
      * One decision pass over the latest dump. Serialized by [mutex]; called
-     * from the sweep loop (poll + nudges).
+     * from the sweep loop (poll + nudges). A probe with data emits a
+     * rate-limited catcher_sweep summary (sessions seen per decision, row
+     * diag) — the probe-failure path reports through the controller, which
+     * knows WHY the probe was unavailable.
      */
     internal suspend fun sweepOnce() {
         val gain = currentGain ?: return
         mutex.withLock {
             val data = probe() ?: return
             val coverage = data.coverage
-            val now = System.currentTimeMillis()
+            val now = clock()
+            val decisions = HashMap<String, Int>()
+            var released = 0
             // Decide every live session we haven't handled yet.
             if (coverage != null) {
                 for (sid in AudioFlingerCoverage.allSessions(coverage).sorted()) {
                     if (sid == 0 || engines.containsKey(sid)) continue
                     val decision = decide(sid, data.usages[sid], coverage)
+                    decisions.merge(decision.toString().lowercase(), 1) { a, b -> a + b }
                     Log.i(TAG, "session $sid usage=${data.usages[sid]} -> $decision")
                     if (decision == Decision.Caught) {
                         try {
@@ -106,7 +135,7 @@ class PreampSessionCatcher(
                             engines[sid] = e
                             caughtAt[sid] = now
                             Log.i(TAG, "attached ${e.describe} @ ${gain}dB")
-                            Telemetry.event(
+                            report(
                                 "catcher_attached",
                                 mapOf(
                                     "session" to sid,
@@ -117,7 +146,7 @@ class PreampSessionCatcher(
                             )
                         } catch (ex: Exception) {
                             Log.w(TAG, "attach failed for session $sid: $ex")
-                            Telemetry.event(
+                            report(
                                 "catcher_attach_failed",
                                 mapOf(
                                     "session" to sid,
@@ -132,7 +161,28 @@ class PreampSessionCatcher(
             for (sid in engines.keys.toList()) {
                 val stillLive = coverage != null &&
                     AudioFlingerCoverage.locate(coverage, sid) != null
-                if (!stillLive) releaseLocked(sid, "left_mixer")
+                if (!stillLive) {
+                    releaseLocked(sid, "left_mixer")
+                    released++
+                }
+            }
+            // v19 shipped silent: probe failures and sweep outcomes were both
+            // invisible unless a session happened to be judged. Summaries +
+            // row diag make every sweep leave evidence.
+            if (mayReport("sweep", SWEEP_REPORT_MS)) {
+                report(
+                    "catcher_sweep",
+                    mapOf(
+                        "sessions" to (coverage?.let { AudioFlingerCoverage.allSessions(it).size } ?: 0),
+                        "decisions" to decisions,
+                        "released" to released,
+                        "caught" to engines.size,
+                        "engines_live" to PreampEngine.liveCount,
+                    ),
+                )
+            }
+            if (data.unparsedTrackRows.isNotEmpty() && mayReport("rows", ROW_DIAG_MS)) {
+                report("af_row_diag", mapOf("rows" to data.unparsedTrackRows))
             }
         }
     }
@@ -144,7 +194,7 @@ class PreampSessionCatcher(
         coverage: AudioFlingerCoverage.Coverage,
     ): Decision {
         if (usage != null && usage.first in EXCLUDED_USAGES) {
-            Telemetry.event(
+            report(
                 "player_seen",
                 mapOf(
                     "session" to session,
@@ -157,7 +207,7 @@ class PreampSessionCatcher(
         }
         val forced = override
         if (forced != null) {
-            Telemetry.event(
+            report(
                 "player_seen",
                 mapOf(
                     "session" to session,
@@ -169,7 +219,7 @@ class PreampSessionCatcher(
             return if (forced) Decision.Caught else Decision.Covered
         }
         if (usage == null) {
-            Telemetry.event(
+            report(
                 "player_seen",
                 mapOf(
                     "session" to session,
@@ -181,7 +231,7 @@ class PreampSessionCatcher(
         if (!coverage.classicMode) {
             // Remap platform: no session-0 chain anywhere; coverage per
             // session is unknowable — never risk double attenuation.
-            Telemetry.event(
+            report(
                 "player_seen",
                 mapOf(
                     "session" to session,
@@ -198,7 +248,7 @@ class PreampSessionCatcher(
             t.hasSession0Chain -> Decision.Covered
             else -> Decision.Caught
         }
-        Telemetry.event(
+        report(
             "player_seen",
             mapOf(
                 "session" to session,
@@ -231,7 +281,7 @@ class PreampSessionCatcher(
         caughtAt.remove(session)
         runCatching { e.release() }
         Log.i(TAG, "released session $session ($why)")
-        Telemetry.event(
+        report(
             "catcher_released",
             mapOf("session" to session, "why" to why, "engines_live" to PreampEngine.liveCount),
         )
@@ -273,6 +323,12 @@ class PreampSessionCatcher(
 
         /** Poll cadence; nudges (playback changes) sweep sooner. */
         const val POLL_MS = 2_000L
+
+        /** catcher_sweep summary cadence — evidence without spam. */
+        const val SWEEP_REPORT_MS = 30_000L
+
+        /** af_row_diag cadence (unknown live row shapes). */
+        const val ROW_DIAG_MS = 10 * 60_000L
 
         /** Usage names that must never get a per-session preamp. */
         val EXCLUDED_USAGES = setOf(

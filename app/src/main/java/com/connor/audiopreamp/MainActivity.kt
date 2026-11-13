@@ -102,6 +102,13 @@ class MainActivity : ComponentActivity() {
                     onRequestPermission = {
                         runCatching { Shizuku.requestPermission(0) }
                     },
+                    onOpenShizuku = {
+                        runCatching {
+                            startActivity(
+                                packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api"),
+                            )
+                        }
+                    },
                 )
             }
         }

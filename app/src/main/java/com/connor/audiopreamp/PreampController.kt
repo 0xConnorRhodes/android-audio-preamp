@@ -75,6 +75,9 @@ object PreampController {
         /** We flipped the device's HD-codec preference off so the preamp
          *  can apply (restored when the preamp stops). */
         val hdDowngraded: Boolean = false,
+        /** Voice-catcher liveness: "off" / "unbound" (Shizuku down),
+         *  "pending_probe", "on:N", "dump_empty", "parse_failed". */
+        val catcher: String = "off",
     )
 
     private val _state = MutableStateFlow(State())
@@ -120,14 +123,78 @@ object PreampController {
         probe = {
             val svc = bound ?: return@PreampSessionCatcher null
             val dump = runCatching { svc.dumpAf() }.getOrNull().orEmpty()
-            if (dump.isEmpty()) return@PreampSessionCatcher null
+            if (dump.isEmpty()) {
+                catcherProbeFailed("dump_empty")
+                return@PreampSessionCatcher null
+            }
+            val coverage = AudioFlingerCoverage.parse(dump)
+            val usages = AudioFlingerCoverage.PlayerEvents.parse(dump)
+            if (coverage == null) {
+                catcherProbeFailed("parse_failed")
+                return@PreampSessionCatcher null
+            }
+            catcherProbeHealth = "ok"
+            pushCatcherState()
             PreampSessionCatcher.ProbeData(
-                coverage = AudioFlingerCoverage.parse(dump),
-                usages = AudioFlingerCoverage.PlayerEvents.parse(dump),
+                coverage = coverage,
+                usages = usages,
+                unparsedTrackRows = coverage.unparsedTrackRows,
             )
         },
+        report = { type, payload -> Telemetry.event(type, payload) },
     )
     private val playbackCallback = CatcherPlaybackCallback { sessionCatcher.poke() }
+
+    /** Why the catcher's last sweep had no probe data: "unbound" (Shizuku
+     *  service down), "dump_empty", "parse_failed" — or "ok". The reason
+     *  string is what activate/rearm telemetry and the UI show, so a v19
+     *  style silent no-op (catcher never ran; nobody knew) can't repeat. */
+    @Volatile private var catcherProbeHealth: String? = null
+    @Volatile private var catcherProbeHealthAt: Long = 0L
+
+    private fun catcherProbeFailed(reason: String) {
+        catcherProbeHealth = reason
+        catcherProbeHealthAt = System.currentTimeMillis()
+        pushCatcherState()
+        // Rate-limited evidence: the v19 phone test produced ZERO catcher
+        // events because the probe silently returned null (Shizuku down).
+        if (probeFailReport.maySend(System.currentTimeMillis())) {
+            Telemetry.event(
+                "catcher_probe_failed",
+                mapOf(
+                    "reason" to reason,
+                    "preamp_active" to (wantedGainDb != null),
+                ),
+            )
+        }
+    }
+
+    /** min-interval gate for catcher_probe_failed. */
+    private val probeFailReport = RateLimitedReport(30_000L)
+
+    /** Plain wall-clock min-interval gate; thread-safe enough for two
+     *  racy calls to both pass — this only bounds telemetry spam. */
+    private class RateLimitedReport(private val minMs: Long) {
+        private var last = 0L
+        @Synchronized fun maySend(now: Long): Boolean {
+            if (now - last < minMs) return false
+            last = now
+            return true
+        }
+    }
+
+    /** Catcher liveness for telemetry + UI, computed from state we hold. */
+    private fun catcherSummary(): String = when {
+        wantedGainDb == null -> "off"
+        bound == null -> catcherProbeHealth?.takeIf { it != "ok" } ?: "unbound"
+        catcherProbeHealth == null -> "pending_probe"
+        catcherProbeHealth == "ok" -> "on:${sessionCatcher.sessionCount}"
+        else -> catcherProbeHealth ?: "unknown"
+    }
+
+    private fun pushCatcherState() {
+        _state.update { it.copy(catcher = catcherSummary()) }
+    }
 
     /** Route churn produces bursts of device callbacks; re-arm once, 1.5 s
      *  after the burst settles. Scheduling is atomic — two callbacks racing
@@ -172,10 +239,19 @@ object PreampController {
         }
         // Watch playback for the session-catcher (uncovered-thread speech).
         registerPlaybackCallback(context)
-        Shizuku.addBinderReceivedListenerSticky { scope.launch { refresh() } }
+        Shizuku.addBinderReceivedListenerSticky {
+            scope.launch {
+                refresh()
+                // Shizuku may have come up while the preamp was already
+                // active — sweep as soon as the service binds so a caught
+                // session doesn't wait for the next playback change.
+                sessionCatcher.poke()
+            }
+        }
         Shizuku.addBinderDeadListener {
             bound = null
             _state.update { it.copy(engine = "", effect = "", watchdog = false) }
+            pushCatcherState()
         }
     }
 
@@ -213,7 +289,11 @@ object PreampController {
         dumpedThisActivation = false
         Telemetry.event(
             "activate",
-            mapOf("gain_db" to gainDb, "force_shizuku" to forceShizukuHost),
+            mapOf(
+                "gain_db" to gainDb,
+                "force_shizuku" to forceShizukuHost,
+                "catcher" to catcherSummary(),
+            ),
         )
         sessionCatcher.currentGain = gainDb
         sessionCatcher.start()
@@ -221,6 +301,9 @@ object PreampController {
         scope.launch {
             if (forceShizukuHost) localHost.disableForShizuku()
             apply(gainDb)
+            // Probe AFTER the service bind has had its chance — a poke
+            // before apply reports "unbound" even when Shizuku is healthy.
+            nudgeCatcher()
         }
     }
 
@@ -253,6 +336,8 @@ object PreampController {
             localHost.reset()
             bound?.let { runCatching { it.clear() } }
             unbind()
+            catcherProbeHealth = null
+            pushCatcherState()
             _state.update { it.copy(engine = "", effect = "", watchdog = false, effectApplied = null) }
         }
     }
@@ -260,6 +345,7 @@ object PreampController {
     suspend fun apply(gainDb: Float) {
         wantedGainDb = gainDb
         sessionCatcher.currentGain = gainDb
+        pushCatcherState()
 
         // Host 1: our own process. LocalHost serializes engine create/swap
         // against rearm() and deactivate() — without that, concurrent swaps
@@ -409,6 +495,7 @@ object PreampController {
                         "reason" to reason, "host" to "local",
                         "engines_live" to live,
                         "sessions_caught" to sessionCatcher.sessionCount,
+                        "catcher" to catcherSummary(),
                         "health" to fresh.health(),
                     ),
                 )
@@ -606,6 +693,9 @@ object PreampController {
                             bound = IPreampService.Stub.asInterface(service)
                         }
                         flush(bound)
+                        // Service just became available — sweep immediately
+                        // instead of waiting for the next poll/nudge.
+                        sessionCatcher.poke()
                     }
 
                     override fun onServiceDisconnected(name: ComponentName?) {

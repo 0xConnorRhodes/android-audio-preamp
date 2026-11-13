@@ -34,6 +34,11 @@ object AudioFlingerCoverage {
          *  False means remap mode (Android 15 AVD: the deprecated session-0
          *  attach leaves NO chains; coverage is unknowable from dumpsys). */
         val classicMode: Boolean,
+        /** Lines that looked like live track rows but failed to parse —
+         *  shipped as af_row_diag telemetry so an unseen platform row shape
+         *  surfaces instead of silently downgrading coverage to UNKNOWN
+         *  (the v19 Pixel failure was invisible exactly like this). */
+        val unparsedTrackRows: List<String> = emptyList(),
     )
 
     /** Thread whose track set contains [session], or null. */
@@ -83,6 +88,7 @@ object AudioFlingerCoverage {
     fun parse(dump: String): Coverage? {
         if (dump.isBlank()) return null
         val threads = mutableListOf<ThreadInfo>()
+        val unparsed = mutableListOf<String>()
         // Split into thread blocks; blocks start at "Output thread ... name X, tid N".
         val blocks = splitThreadBlocks(dump)
         for ((name, block) in blocks) {
@@ -97,13 +103,37 @@ object AudioFlingerCoverage {
             // anchor on a table header that differs across platforms.
             for (line in block.lineSequence()) {
                 val s = parseTrackRow(line)
-                if (s != null) sessions += s
+                if (s != null) {
+                    sessions += s
+                } else if (looksLikeTrackRow(line)) {
+                    if (unparsed.size < UNPARSED_ROW_CAP) {
+                        unparsed += line.trim().take(UNPARSED_ROW_LEN)
+                    }
+                }
             }
             threads += ThreadInfo(name, hasS0, sessions)
         }
         if (threads.isEmpty()) return null
-        return Coverage(threads, threads.any { it.hasSession0Chain })
+        return Coverage(threads, threads.any { it.hasSession0Chain }, unparsed)
     }
+
+    /** Cheap pre-filter for "this looks like a live track row but didn't
+     *  parse" — the diag telemetry must not fill up with log noise, but must
+     *  not miss an unknown row layout either. */
+    internal fun looksLikeTrackRow(line: String): Boolean {
+        val s = line.trim()
+        if (s.isEmpty()) return false
+        if (Regex("""^\d\d-\d\d \d\d:\d\d:\d\d""").containsMatchIn(s)) return false
+        if (s.contains("piid:") || s.contains("AudioPlaybackConfiguration")) return false
+        val t = s.split(Regex("""\s+"""))
+        if (t.size < 4) return false
+        val hasActive = t.any { it == "yes" || it == "no" }
+        val hasClient = t.any { it.matches(Regex("""\d+/\d+""")) }
+        return hasActive || hasClient
+    }
+
+    private const val UNPARSED_ROW_CAP = 8
+    private const val UNPARSED_ROW_LEN = 160
 
     /** (threadName, block) pairs, blocks in dump order. */
     private fun splitThreadBlocks(dump: String): List<Pair<String, String>> {

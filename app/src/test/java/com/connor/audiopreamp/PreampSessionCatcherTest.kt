@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,16 +48,31 @@ Output thread 0x2, name AudioOut_15, tid 2, type 0 (MIXER):
     private fun probeData(
         coverage: AudioFlingerCoverage.Coverage? = cov,
         usages: Map<Int, Pair<String, String>>,
-    ) = PreampSessionCatcher.ProbeData(coverage, usages)
+        unparsed: List<String> = emptyList(),
+    ) = PreampSessionCatcher.ProbeData(coverage, usages, unparsed)
+
+    /** Captured telemetry: (type, payload) pairs. */
+    private class Reporter {
+        val events = mutableListOf<Pair<String, Map<String, Any?>>>()
+        val types get() = events.map { it.first }
+        fun hook(type: String, payload: Map<String, Any?>) {
+            events += type to payload
+        }
+    }
 
     private fun catcher(
         engines: MutableList<FakeEngine>,
         data: PreampSessionCatcher.ProbeData?,
+        reporter: Reporter? = null,
+        clock: () -> Long = { 0L },
     ): PreampSessionCatcher =
         PreampSessionCatcher(
             scope,
             engineFactory = { session -> FakeEngine(session).also { engines += it } },
             probe = { data },
+            report = reporter?.let { r -> ({ t, p -> r.hook(t, p) }) }
+                ?: { _, _ -> },
+            clock = clock,
         )
 
     private val media = "USAGE_MEDIA" to "CONTENT_TYPE_SPEECH"
@@ -179,5 +195,77 @@ Output thread 0x2, name AudioOut_15, tid 2, type 0 (MIXER):
         c.currentGain = -6f
         c.sweepOnce()
         assertTrue(engines.isEmpty())
+    }
+
+    // ---- v20: the catcher must leave evidence on every sweep ----------------
+
+    @Test
+    fun `successful sweep emits a summary with per-decision counts`() = runBlocking {
+        val engines = mutableListOf<FakeEngine>()
+        val rep = Reporter()
+        val c = catcher(engines, probeData(usages = mapOf(99 to media, 88 to media)), rep)
+        c.currentGain = -6f
+        c.sweepOnce()
+        val sweep = rep.events.lastOrNull { it.first == "catcher_sweep" }
+        assertNotNull("no catcher_sweep event", sweep)
+        assertEquals(mapOf("caught" to 1, "covered" to 1), sweep!!.second["decisions"])
+        assertEquals(2, sweep.second["sessions"])
+        assertEquals(1, sweep.second["caught"])
+        assertTrue(rep.types.contains("catcher_attached"))
+    }
+
+    @Test
+    fun `sweep summaries are rate-limited`() = runBlocking {
+        val engines = mutableListOf<FakeEngine>()
+        val rep = Reporter()
+        var now = 0L
+        val c = catcher(engines, probeData(usages = mapOf(99 to media)), rep, clock = { now })
+        c.currentGain = -6f
+        c.sweepOnce()
+        now = PreampSessionCatcher.SWEEP_REPORT_MS - 1
+        c.sweepOnce()
+        now = PreampSessionCatcher.SWEEP_REPORT_MS
+        c.sweepOnce()
+        assertEquals(2, rep.events.count { it.first == "catcher_sweep" })
+    }
+
+    @Test
+    fun `unparsed live rows ship as af_row_diag`() = runBlocking {
+        val engines = mutableListOf<FakeEngine>()
+        val rep = Reporter()
+        val weird = AudioFlingerCoverage.parse(
+            """
+Output thread 0x3, name AudioOut_D, tid 3, type 0 (MIXER):
+  1 Tracks of which 1 are active
+    Type     Id Active Client Session Port Id S  Flags
+    X9 74 5558/10345 345 42 A 0x000
+  1 Effect Chains
+    0 effects for session 0
+            """,
+        )!!
+        assertTrue(weird.unparsedTrackRows.isNotEmpty())
+        val c = catcher(
+            engines,
+            probeData(weird, mapOf(345 to media), weird.unparsedTrackRows),
+            rep,
+        )
+        c.currentGain = -6f
+        c.sweepOnce()
+        val diag = rep.events.filter { it.first == "af_row_diag" }
+        assertEquals(1, diag.size)
+        @Suppress("UNCHECKED_CAST")
+        val rows = diag.single().second["rows"] as List<String>
+        assertTrue(rows.single().contains("5558/10345"))
+    }
+
+    @Test
+    fun `probe-unavailable sweep emits no summary and attaches nothing`() = runBlocking {
+        val engines = mutableListOf<FakeEngine>()
+        val rep = Reporter()
+        val c = catcher(engines, null, rep)
+        c.currentGain = -6f
+        c.sweepOnce()
+        assertTrue(engines.isEmpty())
+        assertTrue(rep.types.none { it.startsWith("catcher_sweep") })
     }
 }

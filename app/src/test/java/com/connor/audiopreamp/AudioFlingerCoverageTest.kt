@@ -136,4 +136,35 @@ Output thread 0xb40000794c0fa790, name AudioOut_15, tid 1955, type 0 (MIXER):
         assertNull(AudioFlingerCoverage.parse("no thread headers here"))
         assertNull(AudioFlingerCoverage.parseTrackRow("junk"))
     }
+
+    @Test
+    fun `clean fixtures carry no unparsed rows`() {
+        assertEquals(emptyList<String>(), AudioFlingerCoverage.parse(avdDump)!!.unparsedTrackRows)
+        assertEquals(emptyList<String>(), AudioFlingerCoverage.parse(pixelDump)!!.unparsedTrackRows)
+    }
+
+    @Test
+    fun `unparseable live-looking row is captured for diag`() {
+        // An unknown platform layout: Active-first but a non-numeric session
+        // column. Must parse to null AND be captured in unparsedTrackRows.
+        val dump = """
+Output thread 0x1, name AudioOut_D, tid 1, type 0 (MIXER):
+  1 Tracks of which 1 are active
+    Type     Id Active Client Session Port Id S  Flags
+    yes 89 7825/10345 - 57 S  0x201
+  0 Effect Chains
+        """.trimIndent()
+        val c = AudioFlingerCoverage.parse(dump)!!
+        assertNull(AudioFlingerCoverage.parseTrackRow("yes 89 7825/10345 - 57 S  0x201"))
+        assertEquals(1, c.unparsedTrackRows.size)
+        assertTrue(c.unparsedTrackRows.single().contains("7825/10345"))
+        // Log noise and player-event lines must NOT be captured.
+        val noisy = """
+Output thread 0x2, name AudioOut_15, tid 2, type 0 (MIXER):
+  11-13 12:00:00.000 removeTrack_l (0x782) 58 no 2199 217 22 T 0x601
+  AudioPlaybackConfiguration piid:473 state:started session:465
+  0 Effect Chains
+        """.trimIndent()
+        assertEquals(emptyList<String>(), AudioFlingerCoverage.parse(noisy)!!.unparsedTrackRows)
+    }
 }
