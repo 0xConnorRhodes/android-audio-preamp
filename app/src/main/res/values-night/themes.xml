@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark mode: the app surface is dark, so system bar icons must be light.
+     The base values/themes.xml keeps light bars (dark icons) for light mode.
+     MainActivity also syncs this live via WindowCompat. -->
+<resources>
+    <style name="Theme.AudioPreamp" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

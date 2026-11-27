@@ -45,7 +45,7 @@
             android:launchMode="singleTask"
             android:excludeFromRecents="true"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+            android:theme="@style/Theme.AudioPreamp" />
 
         <!-- Anchors the Shizuku UserService connection: if our process dies,
              Shizuku tears the user service (and the preamp effect) down. -->

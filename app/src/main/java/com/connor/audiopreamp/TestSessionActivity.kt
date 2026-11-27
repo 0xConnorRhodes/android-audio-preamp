@@ -36,22 +36,27 @@ class TestSessionActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Follow the system theme: dark palette in night mode, light otherwise.
+        val dark = isDarkUiMode(resources.configuration.uiMode)
+        val bg = if (dark) 0xFF101820.toInt() else 0xFFFFFFFF.toInt()
+        val fgTitle = if (dark) 0xFFE0E0E0.toInt() else 0xFF444444.toInt()
+        val fgText = if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
         val title = TextView(this).apply {
             text = "Preamp safety test session (real looping tone)"
             textSize = 20f
-            setTextColor(0xFFE0E0E0.toInt())
+            setTextColor(fgTitle)
             setPadding(48, 200, 48, 16)
         }
         text = TextView(this).apply {
             text = "session-state: playing"
             textSize = 32f
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(fgText)
             setPadding(48, 48, 48, 48)
         }
         setContentView(
             android.widget.LinearLayout(this).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
-                setBackgroundColor(0xFF101820.toInt())
+                setBackgroundColor(bg)
                 addView(title)
                 addView(text)
             }

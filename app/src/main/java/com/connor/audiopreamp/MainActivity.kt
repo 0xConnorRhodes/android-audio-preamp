@@ -5,18 +5,23 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.MaterialTheme
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -32,12 +37,29 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         PreampController.init(this)
 
+        // System bar icons pair with the system theme backdrop: white icons
+        // on the dark surface, dark icons on the light surface. The
+        // SideEffect in setContent keeps this correct on a live theme flip.
+        val dark = isDarkUiMode(resources.configuration.uiMode)
+        val barStyle = if (dark) {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+
         // e2e/debug entries: see maybeHandleIntent (force the Shizuku
         // fallback host; exercise the in-app pause path).
         maybeHandleIntent(intent)
 
         setContent {
-            MaterialTheme {
+            val darkTheme = isSystemInDarkTheme()
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+            }
+            PreampTheme(darkTheme = darkTheme) {
                 val controllerState by PreampController.state.collectAsState()
                 val prefs = remember { PreampPrefs(this) }
                 var enabled by remember { mutableStateOf(prefs.enabled) }
