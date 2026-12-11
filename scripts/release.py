@@ -22,8 +22,9 @@ standalone repo. The flow:
      changelog.org) as Connor Rhodes and push.
   3. Publish phase (the invoking host, where gh is authenticated):
      create the GitHub Release on the public repo with the built APK
-     as its single asset, named "audio_preamp v<N>.apk", with the
-     changelog entry as the release notes.
+     as its single asset, named "audio_preamp-v<N>.apk" (a dash:
+     GitHub rewrites spaces in asset names), with the changelog
+     entry as the release notes.
 
 Run it from a checkout of this repo on any host; it delegates the
 build phase to the build host over ssh and re-runs itself there.
@@ -438,7 +439,7 @@ def main() -> int:
     notes = top_changelog_entry(REPO_ROOT)
 
     with tempfile.TemporaryDirectory() as td:
-        asset = Path(td) / f"{APP} v{new_version}.apk"
+        asset = Path(td) / f"{APP}-v{new_version}.apk"
         run(["scp", "-q", f"{BUILD_HOST}:{remote_apk}", str(asset)])
         notes_file = Path(td) / "notes.md"
         notes_file.write_text(notes)
