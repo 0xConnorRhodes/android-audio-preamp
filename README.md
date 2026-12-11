@@ -77,7 +77,3 @@ the APK is signed with the same key as the deployed app, and both
 facts are verified before upload) and published as GitHub Releases
 here, with the APK attached.
 
-Updates are tracked with [Obtainium](https://github.com/ImranR98/Obtainium)
-(stock, GitHub source): import `obtainium-import.json` in Obtainium,
-or add this repository's URL as a GitHub source for the app id
-`com.connor.audiopreamp`.
