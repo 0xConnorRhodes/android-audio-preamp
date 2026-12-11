@@ -1,0 +1,440 @@
+#+title: audio_preamp android app changelog
+
+User-facing changes to the audio_preamp Android app. Newest first.
+Deep technical detail lives in =$home_repo/apps/android/learnings/=.
+
+* v26: telemetry leaves the network; local log behind a toggle
+<2026-12-10 Thu>
+
+- Telemetry.kt sent diagnostic events over the network. All of
+  that is removed: no network code, no OkHttp.
+- Events now append as JSON lines to a file in the app private
+  storage (TelemetryLogWriter: rotation at about 5 MB, at most two
+  files), written in batches on the existing telemetry thread.
+- A settings toggle (Logging, default off) gates every file the
+  logging code writes: off means event() is a no-op and a crash
+  writes no crash record; on means events flow and a crash writes
+  last_crash.json locally. The crash record is never sent anywhere;
+  the old upload-on-start path is deleted.
+- Covered by tests: the log writer tests run under Robolectric
+  (real org.json), plus TelemetryTest for the toggle gate.
+
+* v25: follows the system theme (dark and light)
+<2026-11-26 Thu>
+
+The app rendered in a fixed light theme before: =MainActivity= used a
+bare =MaterialTheme= (the default light scheme) and the platform theme
+was =Theme.Material.Light=. Now =PreampTheme= (new =Theme.kt=) drives
+the Material color scheme from =isSystemInDarkTheme()=, so the app
+renders dark in system dark mode and light in system light mode, and
+re-renders when the system theme flips while it is open. No in-app
+toggle, no app-specific override.
+
+Hard-coded colors found and fixed: the platform theme had no night
+variant, so a new =values-night/themes.xml= sets
+=windowLightStatusBar= / =windowLightNavigationBar= to false (the base
+theme sets them true), and =MainActivity= pairs the system bar style
+with the theme at startup and syncs it live via =WindowCompat=, so
+status bar icons stay legible in both themes (no white-on-white or
+dark-on-dark). =PreampScreen= already took every color from
+=MaterialTheme.colorScheme=, so its backgrounds, text, slider, switch
+and buttons follow automatically. The not user-facing
+=TestSessionActivity= painted a fixed dark background with light text;
+it now picks its palette from the system night mode, and its manifest
+theme is the app theme instead of a fixed light theme.
+
+Proof: new =ThemeTest= unit tests (night-mask parsing, dark/light
+schemes differ, screen renders in both schemes) and a new e2e scenario
+=06-theme= that screenshots light and dark in folded and unfolded
+postures, asserts status bar legibility and average luminance in each,
+and flips night mode on and off while the app is open.
+
+* v24: Google voice replies are out of scope; the catcher is gone
+<2026-11-13 Fri>
+
+v19 through v23 tried to attenuate the Google Search voice reply. The
+v22 phone dump showed it is AAudio mmap direct playback
+(=com.google.android.googlequicksearchbox=, =session:-1=, uid 10185,
+=AudioMmapOut=, =DIRECT|MMAP_NOIRQ=, 0 effect chains). No session-0 or
+per-session effect can hear that thread, and shell cannot set
+=aaudio.mmap_policy= (sepolicy: =vendor_init= only). The catcher, its
+dump parser, its UI lines, and the setprop attempt are removed. The
+preamp is the session-0 DynamicsProcessing engine again. The Shizuku
+UserService version stays tied to =versionCode= — that fix is for the
+service the preamp already had, which otherwise survives an app update
+and keeps running the previous APK's code. Detail:
+=$home_repo/apps/android/audio_preamp/learnings/google-voice-reply-aaudio-mmap.md=.
+
+* v23: the v22 phone test ran the new service and still never attached —
+  the catcher was deciding on uids, and the reply is AAudio mmap
+<2026-11-13 Fri>
+
+14:08Z, hash =22c8f46b…=: =svc_stale= false on every sweep, dump stamp
+matches the app, and still 736/736 =no_usage_evidence=, zero
+=catcher_attached=. The numbers in =player_seen= are uids. The Pixel
+pads the track-row client as =7585/  10164=; the parser read the uid as
+the session, so it never lined up with the players table (YouTube is
+session 401, not uid 10217). The reply itself is in that dump:
+=com.google.android.googlequicksearchbox= type AAudio =session:-1=
+=USAGE_MEDIA=, and the AudioFlinger tracks (uid 10185 session 5585 at
+16 kHz, uid 10345 session 5609 at 24 kHz) were added on an
+=MMAP_PLAYBACK= thread with =DIRECT|MMAP_NOIRQ= and zero effect chains.
+A per-session DynamicsProcessing cannot hear that path.
+
+The catcher now reads the padded =pid/ uid= column, joins =session:-1=
+players by uid, and does not attach on mmap/direct/offload. Music
+(=CONTENT_TYPE_MUSIC=) is left alone: YouTube's real session 401 sits on
+the deep-buffer mixer, which in this dump carries a different effect
+(session 4721), not the session-0 chain, and attaching would stack a
+second effect on music the preamp already handles.
+
+This does not make the reply quieter. The AOSP switch is
+=aaudio.mmap_policy=1= plus an audioserver restart, and the docs require
+=adb root=. The property type =aaudio_config_prop= allows =set= for
+=vendor_init= only. On the AVD, shell (uid 2000, the same uid Shizuku
+uses on the phone) gets =PROP_ERROR_PERMISSION_DENIED= and an SELinux
+=avc: denied { set }= for =scontext=u:r:shell:s0=. There is no binder
+setter (=getMmapPolicyInfos= is read-only; =AAudio_setMMapPolicy= is
+process-local and cannot reach Google's process). A per-session effect
+still cannot hear =DIRECT|MMAP_NOIRQ=. The app tries the setprop anyway
+and shows "couldn't turn it off (still loud)" when the readback is not
+1. The phone test confirms the same denial (=aaudio_policy.applied=
+false, =setprop= text in the event) and, on the next reply,
+=player_seen= with the real session (not the uid), package
+=com.google.android.googlequicksearchbox=, =route=mmap=,
+=decision=direct_bypass=, and no =catcher_attached=. If that reply's
+=route= is =mixer= and the decision is =caught= or =covered=, the path
+changed and the preamp can attenuate it — that is not what the AVD or
+the v22 dump showed.
+
+* v22: fix why v21's players-table fix never ran on the Pixel — the
+  Shizuku service process was stale
+<2026-11-13 Fri>
+
+Third phone test (13:48Z): still 125/125 =no_usage_evidence=. The v21
+parser was correct but never executed on the phone: Shizuku reuses a
+RUNNING UserService when its version constant is unchanged, and v21
+changed =dumpAf()= but kept =version(12)= — so the Pixel kept parsing
+dumps through the older APK's pipeline, which never shipped the players
+table section. The AVD passed because every test run boots a fresh
+Shizuku server (fresh service). The mechanism was never disproven on
+the phone; it was never exercised.
+
+Fix: the service version is now =BuildConfig.VERSION_CODE=, so every
+release respawns the service and the stale-process class cannot recur.
+Every dump now starts with =# preamp-svc <SOURCE_HASH>=; the app
+compares that stamp against its own build and, on mismatch, emits
+=catcher_probe_failed svc_stale= (with both hashes), echoes =svc_stale=
+in every =catcher_sweep=, and shows a red "stale service build —
+force-stop" line in the UI. Verified end-to-end on the AVD: same
+versionCode + different source hash → stale line fires; server restart
+respawn → recovers to "on" without toggling.
+
+* v21: fix the catcher's usage evidence — parse the live players table,
+  not just the "new player" event log
+<2026-11-13 Fri>
+
+v20's telemetry caught the real phone failure: the catcher SAW the reply
+sessions (track tables parsed fine) but skipped every one with
+=no_usage_evidence= — 139/139 player_seen events. The usage map came only
+from =dumpsys audio='s "new player" event log, tailed at 4KB. The Google
+app's players are long-lived; their birth events had scrolled out of the
+tail hours before the test. Meanwhile the players table
+(=AudioPlaybackConfiguration piid:… state:… usage=… sessionId:…) — which
+maps every LIVE player to its usage and session — was being grepped into
+the dump but never parsed.
+
+Fix: the players table is now parsed (started players preferred over idle
+ones for the same session) and shipped in the dump at 10KB. Verified on
+the AVD through the real Shizuku probe: the TTS session now maps to
+=USAGE_MEDIA= /=CONTENT_TYPE_SPEECH= and the decision tree completes on
+evidence alone (no override). =af_row_diag='s noise filter was tightened
+against the false positives the v20 phone test shipped ("Blocked in
+write: no" and the port-state table) so the diag channel stays clean; its
+fixtures are the real rows from that event.
+
+* v20: catcher no longer silent when Shizuku is down (why v19 failed the
+  phone test), and the catcher now leaves evidence on every sweep
+<2026-11-13 Thu>
+
+Connor's v19 phone test failed: replies still loud. Telemetry told us
+exactly why — the catcher never ran. The Pixel's preamp engine is the
+in-app host (=local=), and the catcher's dumpsys probe needs the Shizuku
+service; Shizuku had been down on the phone since 11-10 (it dies on
+reboot). v19 skipped every session silently in that state — nothing in
+the UI, nothing in telemetry said the fix wasn't active.
+
+v20 makes the catcher's state visible everywhere it can be seen: =activate=
+and =rearm= telemetry carry a =catcher= field (=shizuku_down=, =on:N=,
+=dump_empty=, =parse_failed=); every sweep with data emits a rate-limited
+=catcher_sweep= summary; probe failures emit =catcher_probe_failed=; and
+live-looking track rows the parser rejects ship as =af_row_diag= with the
+raw lines (the Pixel's live row shape is still unverified — now the phone
+ships the evidence itself). The UI status card gained a catcher line:
+"Voice catcher: on, N caught" while working, and a red "Voice catcher
+idle — needs Shizuku (voice replies will be loud)" with an Open Shizuku
+button when it can't probe. Shizuku recovery (binder up, service bound)
+pokes the catcher so it starts covering within a second of Shizuku
+starting — no toggle needed.
+
+AVD verification got real too: the API-35 emulator CAN run Shizuku (v19
+notes said it segfaults — actually the launch used the wrong entry point;
+see the learnings note for the =libshizuku.so= launcher). With a real
+Shizuku-fed dumpsys probe, the full catcher path was exercised on-device:
+playback change → sweep → probe → decide → per-session DynamicsProcessing
+attach, with AudioFlinger's own =Signal power history= showing the caught
+stream step exactly −6.0 dB (=−6.8 → −12.5=) and holding for the whole
+caught window, then releasing when the session left the mixer. Folded and
+unfolded UI verified with the new status line and the Shizuku-down banner.
+
+Still needs the phone: the Google reply itself, the Pixel's live track-row
+shape (=af_row_diag= will now capture it automatically), and Shizuku left
+running — the UI now says so.
+
+* v19: catch the Google voice-search reply the session-0 preamp misses
+<2026-11-13 Thu>
+
+Google app voice-search replies (widget and in-app mic) played loud while
+the preamp covered everything else. Measured on-device: the reply is a
+plain =USAGE_MEDIA= speech track, but AudioFlinger routes short speech to
+the primary output thread while the global session-0 DynamicsProcessing
+chain lives on the deep-buffer thread where long media plays — the reply
+never touches the effect. (Phone telemetry showed exactly this chain
+placement; the Android 15+ AVD turned out to be remap mode — session-0
+chains don't exist there at all, coverage is unknowable from dumpsys, so
+the catcher skips everything rather than risk double attenuation.)
+
+New session catcher: while the preamp is active it watches playback
+changes, and for each new session decides from =dumpsys=
+(effect chains + track tables + player events, via Shizuku) whether the
+global engine covers it. Sessions on chain-less threads get their own
+per-session DynamicsProcessing at the preamp gain (measured -5.57 dB on a
+live foreign TTS session on the AVD); covered audio is left alone
+(double-attenuation guard); UI sounds and call audio are excluded by
+usage; sessions are released when they leave the mixer. Fail-safe
+direction: any missing evidence (no Shizuku, no probe, no usage, session
+not in track tables) means skip — yesterday's behavior, never worse.
+Session discovery must come from dumpsys: the callback's
+=getAudioSessionId= is reflection-blocked on modern Android (noted in
+=$home_repo/apps/android/learnings/session-catcher-per-session-preamp.md=).
+
+One AVD quirk fixed along the way: the old dumpsys noise filter deleted
+thread headers along with log noise, collapsing all mixer threads into
+one — the new awk filter keeps headers, only dropping =Local log:=
+bodies.
+
+* v18: fix total silence after switching Bluetooth headsets
+<2026-11-07 Fri>
+
+Switching from one BT headset to another left media silent until the app
+was toggled off and back on, while the status card showed a perfectly
+healthy -22 dB effect. Root cause (from telemetry): the route-change
+re-arm could run twice concurrently — the debounce's cancel+launch pair
+was not atomic and the phone fires device callbacks in pairs microseconds
+apart — and re-arm bypassed the mutex that serializes effect applies. Two
+concurrent swaps each started from the same old engine and one fresh
+effect leaked onto the global output mix still attenuating: media passed
+two effects in series (2 × -22 dB) and went silent.
+
+All local-host engine create/swap/release now runs through one serialized
+engine slot (=LocalHost=), the re-arm debounce is atomic (=DebouncedTask=),
+and the Shizuku service serializes its own engine ops. Telemetry now
+reports live-engine count with every event and screams (=engine_leak=) if
+one ever exceeds the slot's own; dumps gained an effect-chain detail
+section. Toggle-no-longer-needed: switching headsets just re-arms the
+effect on the new output thread, audio stays audible throughout.
+
+* v17: fix 100x over-attenuation (slider -0.5 was -50 dB, -2 was silence)
+<2026-10-29 Thu>
+
+The v16 relabel changed =PreampMath.toMillibels= from *10 to *1000 but
+the controller still recovered dB with =gainMb / 10f= before handing the
+value to DynamicsProcessing.setInputGainAllChannelsTo (which takes dB
+directly) — net effect: the input gain got the slider value * 100. The
+one-shot prefs migration (stored /10) compounded it: a stored -20 became
+-2, applied as -200 dB. v17 carries Float dB end-to-end (controller,
+AIDL, UserService), keeps =toMillibels= for the LoudnessEnhancer fallback
+only, and drops the migration (values written by v16 are read as-is —
+re-dial once). The DP path applies the raw slider number as true dB,
+which is the scale the app always had on real devices. Verified by a new
+e2e scenario that captures the emulator's actual audio output (QEMU wav
+backend) and asserts the captured level drops by the dialed amount
+(-6.02 dB measured at -6, 0.52 dB at -0.5).
+
+* dB values now read true dB (interchangeable across all audio apps)
+<2026-10-28 Wed>
+
+=PreampMath.toMillibels= and the engine lambdas passed value*10 into
+LoudnessEnhancer.setTargetGain — a third private dialect of dB next to
+the audiobook player (value*100) and podcasts2 (true millibels). All apps
+now pass true millibels; the stored gain was divided by 10 once on
+startup so loudness is unchanged while the number reads true dB. See
+=$home_repo/apps/android/learnings/preamp-db-standard.md=.
+
+* v9-v15: the Sony XM3 saga — deadlock fix, dump hardening, HD/LDAC bypass handling
+<2026-10-27 Mon>
+
+Telemetry-driven debugging across five repro rounds, root cause confirmed
+by disabling HD audio manually (preamp immediately worked):
+
+- /Diagnosis./ The XM3 connects as =LE_WH-1000XM3= (LE Audio, advertising
+  44.1-96 kHz). With "HD Audio" enabled the music stream never passes any
+  AudioFlinger mixer thread (every output thread idle, playing track on
+  none of them, no session-0 effect chain anywhere) — LDAC/LE hi-res is a
+  direct stream session-0 effects cannot touch. With HD disabled the XM3
+  falls back to the classic mixer path and the preamp works. The Edifier
+  buds were always on that classic path, hence "worked before".
+- /Deadlock fix (v11)./ armWatchdog's Shizuku bind ran INSIDE the apply
+  mutex; a hung UserService respawn (version bump) froze every later apply
+  — UI stuck on "Connecting…". Bind moved outside the lock + 8 s connect
+  timeout (v14 added bind-retry for the dump and shizuku_bind_timeout
+  telemetry).
+- /Dump hardening (v12-v13)./ dumpsys media.audio_flinger floods (AT::
+  track logs, signal-power graphs, Local logs) ate three successive caps;
+  now range-deleted wholesale, 120 KB cap, plus a guaranteed thread-summary
+  section and the dumpsys-audio player table (names the active playback's
+  routed device).
+- /HD bypass handling (v15)./ When the media route is a hi-res BT sink,
+  the app flips the per-device HD-codec preference off via Shizuku
+  (=bluetooth_a2dp_optional_codecs_*=, the keys the Settings toggle backs),
+  shows "HD audio off for <name> while preamp is on" (or an honest
+  "bypasses the preamp" warning when the lever is absent), and restores
+  the value when the preamp stops. hd_bypass telemetry carries codec
+  negotiation dumps for lever debugging. Caveat: the codec preference is
+  read at link negotiation — the downgrade may need one Bluetooth
+  reconnect of the sink to take effect.
+
+* v8: Bluetooth route-change healing + telemetry (the Sony XM3 bug)
+<2026-10-27 Mon>
+
+The preamp worked on the Edifier earbuds but silently did nothing on the
+Sony XM3. A session-0 effect belongs to an AudioFlinger output thread; a
+route change can strand it on a dead thread or route media around the
+mixer — and there was no telemetry to say which. Two halves:
+
+- /Visibility./ Telemetry DB =telemetry-audio_preamp_android= (same
+  queue+bulk pattern as the other apps): =app_open= and =route_change=
+  carry full route snapshots (media route, every output sink with sample
+  rates — a 96 kHz sink hints at a direct/offload path that bypasses the
+  mixer), =apply= carries effect health (enabled / hasControl / gain
+  readback), and =af_dump= lands a filtered =dumpsys media.audio_flinger=
+  excerpt from the shell-uid UserService. The status card now shows /NOT
+  APPLIED/ when the effect is attached but the framework reports it inert.
+- /Healing./ An =AudioDeviceCallback= re-arms the effect on the now-active
+  output thread when the device set changes — new effect fully armed
+  before the old one is released (brief double-attenuation, never a loud
+  gap). No polling anywhere. UserService version 6; AIDL gained
+  =rearm=/=effectHealthy=/=dumpAf=. One =af_dump= is captured per
+  activation, since the XM3 repro is connect-first-then-enable with
+  nothing changing afterwards.
+  Telemetry also caught and fixed a pre-existing race: =activate()= and the
+  1 s UI refresh both ran =apply()=, double-attaching engines (mutex now).
+
+Also: e2e now runs on a per-app AVD (=forge-test-<app>=) — kid_movies'
+device-owner/lock-task setup on the shared AVD made every other app's
+launch fail with error 101.
+
+* v7: watchdog pause latency ~30ms (was up to ~2s)
+<2026-10-25 Sun>
+
+No polling anywhere — the Shizuku watchdog is binder =linkToDeath=
+(kernel pushes it the instant the process dies). The pause itself was
+slow because the exec chain ran =input keyevent= first: =input= is a
+cold app_process (~1.9s on the emulator) and it blocked the fast native
+fallback behind it. Now =cmd media_session dispatch pause= (native,
+~20–50ms) leads, with =input keyevent 127= as a parallel backup, and the
+0.3s sleep in the death path is gone. Measured on the emulator e2e
+(logcat): death notice → pause key delivered to the playing session =
+30ms. Worst-case loud blip is now tens of milliseconds.
+
+* v6: ear-safety — media pauses on every death path while attenuating
+<2026-10-25 Sun>
+
+The effect is client-owned: if the app dies while gain < 0, audio jumps
+to full volume. Layers, all verified by the new e2e 04-safety scenario
+(real active MediaSession with real playback in a separate =:testsession=
+process):
+
+- /Deliberate disable./ Toggle off or the notification's Disable action
+  pauses media BEFORE the effect is released (routed through the
+  shell-uid service; app-uid =dispatchMediaKeyEvent= is a silent no-op
+  on API 35).
+- /Crash./ An uncaught-exception handler pauses on the way down.
+- /SIGKILL, force-stop, OOM./ No app code can run, so a Shizuku
+  shell-uid watchdog covers it: the app hands the user service a binder
+  token (=watch()=); =linkToDeath= fires there and a DETACHED shell
+  child pauses the active media session. Verified by =kill -9= of the
+  main process pausing a playing session.
+- /System FGS kills./ START_STICKY re-arms the effect automatically.
+
+The Grant button now shows whenever Shizuku is needed (engineless OR
+attenuating), since the watchdog needs the permission even when the
+in-app engine hosts the effect. The status card shows "· watchdog" when
+armed.
+
+* v5: −/+ stepper buttons flanking the slider
+<2026-10-25 Sun>
+
+One 0.5 dB step per press (like the audiobook player's boost row),
+clamped at the range ends; the slider tap stays for coarse jumps. e2e
+now drives gain assertions through the steppers (deterministic — the
+slider's snapped tap value depends on thumb inset).
+
+* v4: slider range down to -50 dB (was -24)
+<2026-10-25 Sun>
+
+Quiet-listening floor extended for apps that are painful at normal
+volume. Steps stay 0.5 dB; max stays +15 dB.
+
+* v3: DynamicsProcessing engine + in-app host — no root, no Shizuku needed
+<2026-10-25 Sun>
+
+v2 failed on the phone ("Cannot initialize effect engine … Error: -3"):
+LoudnessEnhancer isn't insertable into the output mix on that ROM.
+Rework:
+
+- /Engine./ =DynamicsProcessing= (the effect designed for global
+  output-mix attach) with LoudnessEnhancer demoted to last-ditch
+  fallback.
+- /Host chain./ The effect is first attached in the app's OWN process —
+  no Shizuku at all on ROMs that allow unprivileged attach; only if
+  that throws does it fall back to the Shizuku UserService (shell uid).
+- /Status card./ Names the live engine and host, e.g. "active -4.5 dB
+  (DynamicsProcessing, in-app)", and surfaces both failure paths.
+- e2e proves all three: plain UI, in-app attach (no Shizuku, no root),
+  and shell-uid Shizuku (server started as shell, exactly like wireless
+  debugging).
+
+* v2: fix enable switch hidden under the status bar
+<2026-10-25 Sun>
+
+targetSdk 35 enforces edge-to-edge; v1's flat 24dp top padding left the
+enable switch flush with the emulator's status bar and fully under it on
+cutout devices (OnePlus 12R) — untappable. =safeDrawingPadding()= before
+the scroll keeps every control clear of system bars. e2e gained the
+assertion that would have caught it (node bounds below the real status
+bar height, plus "the tap actually flips the switch").
+
+* v1 (first release): global media preamp
+<2026-10-25 Sun>
+
+New app (=com.connor.audiopreamp=): one slider that boosts or cuts ALL
+media audio system-wide — the same idea as the volume-boost control in
+the audiobook player, but for every app (YouTube, podcasts, games).
+
+- /Global effect./ An AudioEffect attached to audio session 0 (the
+  global output mix), so its gain applies to everything mixed through
+  the main output. Initially =LoudnessEnhancer= from a Shizuku
+  UserService (shell/root uid), the only way to insert output-mix
+  effects known at the time; superseded by the v3 engine/host chain.
+- /Always on when enabled./ A specialUse foreground service anchors the
+  effect connection (swiping the app away doesn't kill it), a boot
+  receiver re-arms it after restart, and START_STICKY recovers from
+  system kills.
+- /UI./ Compose: enable switch, -24..+15 dB slider (0.5 dB steps, the
+  range extended to -50 in v4), big dB readout, reset button, and a
+  status card surfacing Shizuku/effect state including errors.
+- /Verification ladder./ Robolectric unit + Compose UI tests, plus an
+  e2e suite that installs Shizuku on the emulator, starts it via its
+  native starter (root and shell modes), and proves the effect lands on
+  the global output mix in =dumpsys media.audio_flinger=.
