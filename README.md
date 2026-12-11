@@ -45,3 +45,39 @@ Keep Shizuku running and granted while attenuating; the status card shows
   that share the main output (ringtones, UI sounds) — the mixer path, not
   per-stream volume.
 - Range: -50 dB .. +15 dB. 0 dB = bypass (effect still attached).
+
+## Building
+
+Needs JDK 17 and an Android SDK (platform 35, build-tools 35.0.0).
+With Nix, `nix-shell` in this repo provides both; otherwise point
+`ANDROID_HOME` at your SDK and use your own JDK 17.
+
+```
+./gradlew :app:assembleDebug     # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest
+```
+
+## Logging
+
+The app keeps a local diagnostic log, and only while you allow it:
+the **Logging** switch in the app is off by default. While it is on,
+diagnostic events are appended as JSON lines to a file in the app's
+private storage (`telemetry/events.jsonl`, rotating at about 5 MB,
+at most two files kept), and a crash writes a `last_crash.json`
+record next to it. While it is off, the logging code writes nothing
+at all. Nothing is ever sent anywhere: the log exists so a failure
+that only happens away from a computer still leaves evidence on the
+device, for manual retrieval.
+
+## Releases and updates
+
+Releases are built on the author's machines with `scripts/release.py`
+(the version is assigned from the highest version already published,
+the APK is signed with the same key as the deployed app, and both
+facts are verified before upload) and published as GitHub Releases
+here, with the APK attached.
+
+Updates are tracked with [Obtainium](https://github.com/ImranR98/Obtainium)
+(stock, GitHub source): import `obtainium-import.json` in Obtainium,
+or add this repository's URL as a GitHub source for the app id
+`com.connor.audiopreamp`.
