@@ -7,7 +7,8 @@ plugins {
 }
 
 // Version is read from version.properties (written by the release
-// script, scripts/release.py) so release bumps don't dirty the tracked
+// script (bin/android-release in the home repo) so release bumps
+// don't dirty the tracked
 // build.gradle.kts.
 val versionProps = Properties().apply {
     val f = rootProject.file("version.properties")
