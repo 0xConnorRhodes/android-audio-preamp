@@ -71,7 +71,8 @@ device, for manual retrieval.
 
 ## Releases and updates
 
-Releases are built on the author's machines with `scripts/release.py`
+Releases are built on the author's machines with the single general
+release script in the home repo, `bin/android-release`
 (the version is assigned from the highest version already published,
 the APK is signed with the same key as the deployed app, and both
 facts are verified before upload) and published as GitHub Releases
