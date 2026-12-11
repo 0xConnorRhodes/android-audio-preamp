@@ -19,8 +19,18 @@ class PreampPrefs(context: Context) {
         get() = sp.getBoolean(KEY_ENABLED, false)
         set(v) = sp.edit().putBoolean(KEY_ENABLED, v).apply()
 
+    /** Whether the local logging code (Telemetry) may write its files.
+     *  Default off. The toggle gates every file that code writes, the
+     *  events file and the crash record alike; nothing is ever sent
+     *  anywhere either way. Key literal must match
+     *  Telemetry.KEY_LOGGING_ENABLED. */
+    var loggingEnabled: Boolean
+        get() = sp.getBoolean(KEY_LOGGING, false)
+        set(v) = sp.edit().putBoolean(KEY_LOGGING, v).apply()
+
     companion object {
         const val KEY_GAIN = "gainDb"
         const val KEY_ENABLED = "enabled"
+        const val KEY_LOGGING = "loggingEnabled"
     }
 }

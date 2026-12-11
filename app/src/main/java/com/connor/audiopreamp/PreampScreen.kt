@@ -41,6 +41,8 @@ fun PreampScreen(
     onGainChange: (Float) -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onReset: () -> Unit,
+    loggingEnabled: Boolean = false,
+    onLoggingChange: (Boolean) -> Unit = {},
     onRequestPermission: () -> Unit,
 ) {
     Surface(Modifier.fillMaxSize()) {
@@ -125,6 +127,27 @@ fun PreampScreen(
 
             OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
                 Text("Reset to 0 dB")
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Logging", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Saves a log file on this device for debugging. " +
+                            "Nothing is sent anywhere.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = loggingEnabled,
+                    onCheckedChange = onLoggingChange,
+                    modifier = Modifier.semantics { contentDescription = "logging toggle" },
+                )
             }
 
             Text(

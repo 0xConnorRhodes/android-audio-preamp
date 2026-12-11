@@ -25,6 +25,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.connor.audiopreamp.telemetry.Telemetry
 import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
                 val controllerState by PreampController.state.collectAsState()
                 val prefs = remember { PreampPrefs(this) }
                 var enabled by remember { mutableStateOf(prefs.enabled) }
+                var loggingEnabled by remember { mutableStateOf(prefs.loggingEnabled) }
                 var gainDb by remember { mutableFloatStateOf(prefs.gainDb) }
                 var pendingGain by remember { mutableStateOf<Float?>(null) }
 
@@ -113,6 +115,12 @@ class MainActivity : ComponentActivity() {
                         } else {
                             PreampForegroundService.stop(this@MainActivity)
                         }
+                    },
+                    loggingEnabled = loggingEnabled,
+                    onLoggingChange = { want ->
+                        loggingEnabled = want
+                        prefs.loggingEnabled = want
+                        Telemetry.setLoggingEnabled(want)
                     },
                     onReset = {
                         gainDb = 0f

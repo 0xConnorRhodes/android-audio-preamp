@@ -7,7 +7,6 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Telemetry.init(this)
-        Telemetry.flushPendingCrash()
         PreampForegroundService.createChannel(this)
         PreampController.init(this)
 
