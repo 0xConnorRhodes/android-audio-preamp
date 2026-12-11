@@ -1,0 +1,10 @@
+# Machine-local build configuration: TEMPLATE. Copy it to
+# ~/.config/audio-preamp/local.properties, fill in real values, and
+# never commit that copy. The build fails while the file is missing,
+# so a checkout can never silently build against placeholder values.
+# Paths may use ~ for the home directory; the build expands it.
+
+# Signing keystore for debug builds. The keystore is part of the
+# app's install identity: the APK must always be signed with the same
+# key the deployed app was signed with, or Android refuses the update.
+preamp.debugKeystore=~/.android/debug.keystore

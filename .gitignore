@@ -20,3 +20,9 @@ Thumbs.db
 # Keystore (don't ship signing keys)
 *.jks
 *.keystore
+
+# Never tracked (the push gate audits this list)
+learnings/
+signing/
+.env
+.env.*
