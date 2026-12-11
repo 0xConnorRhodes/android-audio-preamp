@@ -1,5 +1,6 @@
 package com.connor.audiopreamp.telemetry
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,8 +8,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.io.File
 
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
 class TelemetryLogWriterTest {
 
     @get:Rule
