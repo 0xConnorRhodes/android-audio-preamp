@@ -52,6 +52,18 @@ Needs JDK 17 and an Android SDK (platform 35, build-tools 35.0.0).
 With Nix, `nix-shell` in this repo provides both; otherwise point
 `ANDROID_HOME` at your SDK and use your own JDK 17.
 
+A machine-local config file is required before anything builds:
+
+```
+cp local.properties.example ~/.config/audio-preamp/local.properties
+# then edit it: point preamp.debugKeystore at a real debug keystore
+```
+
+It names the signing keystore for debug builds. It lives outside the
+repository (never committed) and the build refuses to run without
+it, so a checkout can never silently build against placeholder
+values.
+
 ```
 ./gradlew :app:assembleDebug     # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:testDebugUnitTest
@@ -71,10 +83,9 @@ device, for manual retrieval.
 
 ## Releases and updates
 
-Releases are built on the author's machines with the single general
-release script in the home repo, `bin/android-release`
-(the version is assigned from the highest version already published,
-the APK is signed with the same key as the deployed app, and both
-facts are verified before upload) and published as GitHub Releases
-here, with the APK attached.
+Releases are built on the maintainer's machines (the version is
+assigned from the highest version already published, the APK is
+signed with the same key as the deployed app, and both facts are
+verified before upload) and published as GitHub Releases here, with
+the APK attached.
 

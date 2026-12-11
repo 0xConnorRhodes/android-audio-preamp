@@ -1,7 +1,25 @@
 #+title: audio_preamp android app changelog
 
 User-facing changes to the audio_preamp Android app. Newest first.
-Deep technical detail lives in =$home_repo/apps/android/learnings/=.
+
+* The repository becomes a single public repo
+<2026-12-11 Fri>
+
+- The publish manifest and its GitHub Actions workflow are gone:
+  this repository is the one repo, and changes land here directly.
+- Pushes are gated: the pre-push hook scans the commits about to be
+  pushed for secrets with ggshield, checks them against the private
+  string and commit-message rules, and requires the maintainer's
+  identity on every commit. The checks live in a centrally
+  maintained suite (a checkout at ~/code/home); pushes fail closed
+  without it, including offline.
+- Force pushes are refused without an explicit lease
+  (HISTORY_REWRITE_LEASE=<old tip>).
+- Builds require a machine-local config file
+  (~/.config/audio-preamp/local.properties, template:
+  local.properties.example) naming the signing keystore, and fail
+  without it, so a build can never silently fall back to placeholder
+  values.
 
 * v26: telemetry leaves the network; local log behind a toggle
 <2026-12-10 Thu>
@@ -63,7 +81,7 @@ preamp is the session-0 DynamicsProcessing engine again. The Shizuku
 UserService version stays tied to =versionCode= — that fix is for the
 service the preamp already had, which otherwise survives an app update
 and keeps running the previous APK's code. Detail:
-=$home_repo/apps/android/audio_preamp/learnings/google-voice-reply-aaudio-mmap.md=.
+the maintainer's notes.
 
 * v23: the v22 phone test ran the new service and still never attached —
   the catcher was deciding on uids, and the reply is AAudio mmap
@@ -216,7 +234,7 @@ direction: any missing evidence (no Shizuku, no probe, no usage, session
 not in track tables) means skip — yesterday's behavior, never worse.
 Session discovery must come from dumpsys: the callback's
 =getAudioSessionId= is reflection-blocked on modern Android (noted in
-=$home_repo/apps/android/learnings/session-catcher-per-session-preamp.md=).
+the maintainer's notes).
 
 One AVD quirk fixed along the way: the old dumpsys noise filter deleted
 thread headers along with log noise, collapsing all mixer threads into
@@ -269,7 +287,7 @@ LoudnessEnhancer.setTargetGain — a third private dialect of dB next to
 the audiobook player (value*100) and podcasts2 (true millibels). All apps
 now pass true millibels; the stored gain was divided by 10 once on
 startup so loudness is unchanged while the number reads true dB. See
-=$home_repo/apps/android/learnings/preamp-db-standard.md=.
+the maintainer's notes.
 
 * v9-v15: the Sony XM3 saga — deadlock fix, dump hardening, HD/LDAC bypass handling
 <2026-10-27 Mon>
