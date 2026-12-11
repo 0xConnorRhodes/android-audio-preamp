@@ -66,6 +66,58 @@ HASH_EXCLUDE_DIRS = {"build", ".gradle", ".kotlin", ".idea", ".git", "signing", 
 HASH_EXCLUDE_FILES = {"version.properties"}
 _CHANGELOG_VERSION_RE = re.compile(r"\(v(\d+)\)\s*$")
 
+# Repo-relative file paths mentioned in a changelog entry, e.g.
+# apps/api-connorrhodes-com/modules/music_delete.py. A release entry
+# that names a path which does not exist in this repo is almost
+# certainly another project's entry pasted into the wrong changelog
+# (the v26 release shipped the Music app's API-service entry exactly
+# that way), so the release refuses to stamp or publish it.
+_ENTRY_PATH_RE = re.compile(r"(?<![\w/.-])([A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)+)")
+
+
+def _repo_files(root: Path) -> list[str]:
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        if ".git" in dirnames:
+            dirnames.remove(".git")
+        for name in filenames:
+            out.append(str((Path(dirpath) / name).relative_to(root)))
+    return out
+
+
+def foreign_entry_paths(root: Path, entry: str) -> list[str]:
+    """Repo-relative file paths the entry names that are not in this
+    repo. A reference is satisfied by a repo file at that path or
+    below it: entries routinely name a file by a suffix of its full
+    path (values-night/themes.xml for
+    app/src/main/res/values-night/themes.xml)."""
+    files = _repo_files(root)
+    foreign = []
+    for m in _ENTRY_PATH_RE.finditer(entry):
+        rel = m.group(1).strip(".,;:)")
+        if "." not in Path(rel).name:
+            continue  # not a file reference (a version, a fraction)
+        if any(f == rel or f.endswith("/" + rel) for f in files):
+            continue
+        if rel not in foreign:
+            foreign.append(rel)
+    return foreign
+
+
+def check_entry_paths(root: Path, entry: str) -> None:
+    foreign = foreign_entry_paths(root, entry)
+    if foreign:
+        sys.exit(
+            "error: the changelog entry names paths that do not exist "
+            "in this repo, so it is probably another project's entry:\n  "
+            + "\n  ".join(foreign)
+            + "\nFix changelog.org before releasing."
+        )
+
+
+def check_top_entry_paths(root: Path) -> None:
+    check_entry_paths(root, top_changelog_entry(root))
+
 
 def run(cmd, cwd=None, env=None, check=True, capture=False):
     res = subprocess.run(
@@ -299,6 +351,8 @@ def build_phase(args) -> int:
         pkg, ver = apk_badging(store_apk)
         print(f"==> store APK: package {pkg} versionCode {ver} cert {store_cert}")
 
+    check_top_entry_paths(root)
+
     stamped = False
     try:
         stamp_version_properties(root, new_version)
@@ -437,6 +491,7 @@ def main() -> int:
     # The metadata commit is pushed; refresh this checkout for the notes.
     run(["git", "pull", "-q", "--ff-only", "origin", branch], cwd=REPO_ROOT)
     notes = top_changelog_entry(REPO_ROOT)
+    check_entry_paths(REPO_ROOT, notes)
 
     with tempfile.TemporaryDirectory() as td:
         asset = Path(td) / f"{APP}-v{new_version}.apk"
