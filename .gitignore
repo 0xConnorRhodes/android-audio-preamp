@@ -26,3 +26,15 @@ learnings/
 signing/
 .env
 .env.*
+
+# Media files (never tracked)
+*.mp4
+*.m4a
+*.mp3
+*.mov
+*.mkv
+*.webm
+*.wav
+*.avi
+*.flac
+*.ogg
