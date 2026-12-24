@@ -175,8 +175,8 @@ fixtures are the real rows from that event.
   phone test), and the catcher now leaves evidence on every sweep
 <2026-11-13 Thu>
 
-Connor's v19 phone test failed: replies still loud. Telemetry told us
-exactly why — the catcher never ran. The Pixel's preamp engine is the
+The v19 phone test still heard loud replies. Telemetry told us
+exactly why: the catcher never ran. The Pixel's preamp engine is the
 in-app host (=local=), and the catcher's dumpsys probe needs the Shizuku
 service; Shizuku had been down on the phone since 11-10 (it dies on
 reboot). v19 skipped every session silently in that state — nothing in
